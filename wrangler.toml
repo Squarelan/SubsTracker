@@ -21,14 +21,14 @@ binding = "SUBSCRIPTIONS_KV"
 id = "c838ec2eb79f46e8978a97fbf7939f2b"
 preview_id = "20f7b2f94ff7421e986c8ee5c5695b69"
 
-# 验收期间旧版负责自动通知；确认切换后再开启新版 Cron。
+# 新版已验收，每小时检查到期提醒与待重试的渠道。
 [triggers]
-crons = []
+crons = ["0 * * * *"]
 
 [vars]
 ENVIRONMENT = "production"
 REQUIRE_COORDINATORS = "true"
-SCHEDULER_ENABLED = "false"
+SCHEDULER_ENABLED = "true"
 
 [[durable_objects.bindings]]
 name = "CONFIG_COORDINATOR"
@@ -56,7 +56,7 @@ custom_domain = true
 [env.production.vars]
 ENVIRONMENT = "production"
 REQUIRE_COORDINATORS = "true"
-SCHEDULER_ENABLED = "false"
+SCHEDULER_ENABLED = "true"
 
 [[env.production.kv_namespaces]]
 binding = "SUBSCRIPTIONS_KV"
