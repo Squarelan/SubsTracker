@@ -9,6 +9,7 @@
     "setup": "node scripts/setup-kv.cjs",
     "deploy": "node scripts/deploy-safe.cjs",
     "deploy:safe": "npm run setup && npm run deploy",
+    "deploy:retired": "node scripts/deploy-retired.cjs",
     "lint": "tsc --noEmit -p jsconfig.json",
     "test": "vitest run",
     "test:node": "node --test tests/node/*.test.cjs",

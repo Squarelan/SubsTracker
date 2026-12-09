@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, follow">
+  <meta name="color-scheme" content="light dark">
+  <title>页面已迁移 · SubsTracker</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f1f4fd;
+      --card: rgba(255, 255, 255, .9);
+      --ink: #17243d;
+      --muted: #697790;
+      --line: rgba(106, 125, 167, .2);
+      --art: #f5f7ff;
+      --accent: #6658df;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+      color: var(--ink);
+      background: radial-gradient(ellipse at 12% 12%, rgba(129, 140, 248, .2), transparent 48%),
+        radial-gradient(ellipse at 90% 90%, rgba(45, 212, 191, .12), transparent 44%), var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .card {
+      width: min(100%, 520px);
+      padding: 32px 40px 28px;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background: var(--card);
+      box-shadow: 0 24px 80px rgba(41, 53, 100, .1);
+      text-align: center;
+    }
+    .brand-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
+    .brand svg { width: 22px; height: 22px; color: var(--accent); }
+    .status { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 10px; font-weight: 600; letter-spacing: .1em; color: var(--muted); white-space: nowrap; }
+    .illustration { display: block; width: 160px; max-width: 100%; height: auto; margin: 28px auto 20px; }
+    .eyebrow { margin: 0 0 12px; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+    h1 { margin: 0; font-size: clamp(24px, 5vw, 30px); line-height: 1.35; letter-spacing: -.04em; }
+    .description { margin: 16px auto 24px; max-width: 30ch; font-size: 14px; line-height: 1.9; color: var(--muted); }
+    .button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      width: min(100%, 320px);
+      min-height: 48px;
+      padding: 13px 20px;
+      border-radius: 12px;
+      color: white;
+      background: linear-gradient(120deg, #4f46e5, #7c3aed);
+      box-shadow: 0 10px 24px rgba(99, 82, 219, .22);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .button svg { width: 18px; height: 18px; }
+    .button:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(99, 82, 219, .28); }
+    .button:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 4px; }
+    .destination { margin: 12px 0 24px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted); }
+    .footer { padding-top: 18px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.8; color: var(--muted); }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0a1120; --card: rgba(18, 28, 47, .94); --ink: #edf2ff; --muted: #9faec7; --line: rgba(155, 176, 219, .16); --art: #19243c; --accent: #a69aff; }
+      .card { box-shadow: 0 24px 80px rgba(0, 0, 0, .24); }
+    }
+    @media (max-width: 480px) { body { padding: 20px 16px; } .card { padding: 26px 24px 24px; border-radius: 22px; } .illustration { width: 142px; margin-top: 24px; } }
+    @media (prefers-reduced-motion: reduce) { .button { transition: none; } .button:hover { transform: none; } }
+  </style>
+</head>
+<body>
+  <main class="card" aria-labelledby="page-title">
+    <div class="brand-row">
+      <div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4" stroke="currentColor" stroke-width="1.8"/><path d="M7 3v4M17 3v4M3 10h18m-11 5 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>SubsTracker</div>
+      <span class="status">HTTP 410</span>
+    </div>
+    <svg class="illustration" viewBox="0 0 160 120" fill="none" aria-hidden="true">
+      <circle cx="81" cy="59" r="52" fill="var(--art)"/>
+      <rect x="11" y="40" width="63" height="48" rx="9" fill="var(--card)" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>
+      <path d="M23 54h25m-25 9h18" stroke="var(--muted)" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+      <rect x="80" y="23" width="68" height="58" rx="11" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/>
+      <path d="M81 39h66" stroke="var(--accent)" opacity=".4"/>
+      <circle cx="92" cy="32" r="2" fill="var(--accent)"/><circle cx="100" cy="32" r="2" fill="var(--accent)" opacity=".45"/>
+      <path d="m104 57 7 7 13-14" stroke="#2bb8a0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M45 99c18 9 36 6 47-7m-1 0-1 9m1-9-10 1" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <p class="eyebrow">旧入口已停用</p>
+    <h1 id="page-title">我们搬到新地址啦</h1>
+    <p class="description">订阅数据已迁移至新版。<br>从新的入口继续管理订阅和提醒，<br>这里不再提供旧版管理功能。</p>
+    <a class="button" href="https://sub.sqdevs.de">前往新版<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <p class="destination">sub.sqdevs.de</p>
+    <div class="footer">请收藏新地址，之后直接从新版访问。<br>旧入口仅保留迁移提示，不再触发通知。</div>
+  </main>
+</body>
+</html>
