@@ -14,7 +14,7 @@ import { sendNotificationToAllChannels } from '../../services/notify/index.js';
 import { lunarCalendar } from '../../core/lunar.js';
 import { formatTimeInTimezone, formatTimezoneDisplay, getTimezoneDateParts } from '../../core/time.js';
 import { formatAmount } from '../../core/currency-format.js';
-import { extractTagsFromSubscriptions } from '../utils.js';
+import { extractTagsFromSubscriptions, parseJsonObject } from '../utils.js';
 import { acknowledgeRule } from '../../data/reminders.repo.js';
 
 async function testSingleSubscriptionNotification(id, env) {
@@ -132,26 +132,33 @@ async function handleSubscriptions(request, env, path) {
   }
 
   if (path.startsWith('/subscriptions/')) {
-    const parts = path.split('/');
-    const id = parts[2];
+    const parts = path.split('/').filter(Boolean); // ['subscriptions', id, ...]
+    const id = parts[1];
+    if (!id) return null;
 
-    if (parts[3] === 'toggle-status' && method === 'POST') {
-      const body = await request.json();
-      const result = await toggleSubscriptionStatus(id, body.isActive, env);
+    if (parts[2] === 'toggle-status' && parts.length === 3 && method === 'POST') {
+      const parsed = await parseJsonObject(request);
+      if (!parsed.ok) {
+        return new Response(
+          JSON.stringify({ success: false, message: '请求体不是合法 JSON' }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      const result = await toggleSubscriptionStatus(id, parsed.data.isActive, env);
       return new Response(JSON.stringify(result), {
         status: result.success ? 200 : 400,
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    if (parts[3] === 'test-notify' && method === 'POST') {
+    if (parts[2] === 'test-notify' && parts.length === 3 && method === 'POST') {
       const result = await testSingleSubscriptionNotification(id, env);
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
     }
 
     // 确认过期提醒：标记某条 after_expiry(acknowledged) 规则已确认，停止其重复触发
-    if (parts[3] === 'acknowledge' && parts[4] && method === 'POST') {
-      const ruleId = parts[4];
+    if (parts[2] === 'acknowledge' && parts[3] && parts.length === 4 && method === 'POST') {
+      const ruleId = parts[3];
       const ok = await acknowledgeRule(env, id, ruleId);
       return new Response(
         JSON.stringify(ok ? { success: true } : { success: false, message: '规则不存在' }),
@@ -159,19 +166,14 @@ async function handleSubscriptions(request, env, path) {
       );
     }
 
-    if (parts[3] === 'renew' && method === 'POST') {
-      let options = {};
-      try {
-        const body = await request.json();
-        options = body || {};
-      } catch (e) {
-        // empty
-      }
+    if (parts[2] === 'renew' && parts.length === 3 && method === 'POST') {
+      const parsed = await parseJsonObject(request);
+      const options = parsed.ok ? parsed.data : {};
       const result = await manualRenewSubscription(id, env, options);
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
     }
 
-    if (parts[3] === 'payments' && method === 'GET') {
+    if (parts[2] === 'payments' && parts.length === 3 && method === 'GET') {
       const subscription = await getSubscription(id, env);
       if (!subscription) {
         return new Response(JSON.stringify({ success: false, message: '订阅不存在' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
@@ -179,17 +181,28 @@ async function handleSubscriptions(request, env, path) {
       return new Response(JSON.stringify({ success: true, payments: subscription.paymentHistory || [] }), { headers: { 'Content-Type': 'application/json' } });
     }
 
-    if (parts[3] === 'payments' && parts[4] && method === 'DELETE') {
-      const paymentId = parts[4];
+    if (parts[2] === 'payments' && parts[3] && parts.length === 4 && method === 'DELETE') {
+      const paymentId = parts[3];
       const result = await deletePaymentRecord(id, paymentId, env);
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
     }
 
-    if (parts[3] === 'payments' && parts[4] && method === 'PUT') {
-      const paymentId = parts[4];
-      const paymentData = await request.json();
-      const result = await updatePaymentRecord(id, paymentId, paymentData, env);
+    if (parts[2] === 'payments' && parts[3] && parts.length === 4 && method === 'PUT') {
+      const parsed = await parseJsonObject(request);
+      if (!parsed.ok) {
+        return new Response(
+          JSON.stringify({ success: false, message: '请求体不是合法 JSON' }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      const paymentId = parts[3];
+      const result = await updatePaymentRecord(id, paymentId, parsed.data, env);
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    // 禁止未识别的子路径（例如 DELETE /subscriptions/:id/payments）意外落入单条订阅增删改查
+    if (parts.length !== 2) {
+      return null;
     }
 
     if (method === 'GET') {

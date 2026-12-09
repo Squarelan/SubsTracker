@@ -38,7 +38,10 @@ const DEFAULT_CONFIG = {
   PUSHPLUS_CHANNEL: '',
   NTFY_SERVER: 'https://ntfy.sh',
   NTFY_TOPIC: '',
-  NTFY_TOKEN: ''
+  NTFY_TOKEN: '',
+  WPUSH_APIKEY: '',
+  WPUSH_CHANNEL: '',
+  WPUSH_TOPIC_CODE: ''
 };
 
 async function getConfig(env) {
@@ -47,17 +50,15 @@ async function getConfig(env) {
     throw new Error('KV存储未绑定');
   }
   const data = await env.SUBSCRIPTIONS_KV.get('config');
-  console.log('[配置] 从KV读取配置:', data ? '成功' : '空配置');
-
-  // 容错解析：KV 中 config 损坏（非法 JSON）时回退空对象，避免全站 500
   let config = {};
   if (data) {
     try {
-      config = JSON.parse(data);
-      if (!config || typeof config !== 'object') config = {};
-    } catch (e) {
-      console.error('[配置] config 解析失败，回退默认配置:', e);
-      config = {};
+      const parsed = JSON.parse(data);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        config = parsed;
+      }
+    } catch (err) {
+      console.error('[配置] KV 配置 JSON 解析失败，回退默认配置:', err);
     }
   }
 
@@ -65,13 +66,8 @@ async function getConfig(env) {
   if (!jwtSecret) {
     console.log('[配置] 生成新的JWT密钥');
     jwtSecret = crypto.randomUUID();
-    // 写回时只补 JWT_SECRET，避免并发冷启动各自覆盖整个 config 导致已签发 token 失效
-    try {
-      await env.SUBSCRIPTIONS_KV.put('config', JSON.stringify({ ...config, JWT_SECRET: jwtSecret }));
-    } catch (e) {
-      // 写入失败不阻塞本次请求：本次仍用生成的 secret 签发/验证 token
-      console.error('[配置] JWT_SECRET 写回失败（本次仍可用）:', e);
-    }
+    const updatedConfig = { ...config, JWT_SECRET: jwtSecret };
+    await env.SUBSCRIPTIONS_KV.put('config', JSON.stringify(updatedConfig));
   }
 
   return {

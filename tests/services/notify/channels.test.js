@@ -18,8 +18,9 @@ import { notifyxChannel } from '../../../src/services/notify/notifyx.js';
 import { barkChannel } from '../../../src/services/notify/bark.js';
 import { wecomChannel } from '../../../src/services/notify/wechat.js';
 import { gotifyChannel } from '../../../src/services/notify/gotify.js';
-import { serverChanChannel } from '../../../src/services/notify/serverchan.js';
+import { serverChanChannel, resolveServerChanEndpoint } from '../../../src/services/notify/serverchan.js';
 import { pushplusChannel } from '../../../src/services/notify/pushplus.js';
+import { wpushChannel } from '../../../src/services/notify/wpush.js';
 import { emailChannel } from '../../../src/services/notify/email.js';
 import { webhookChannel } from '../../../src/services/notify/webhook.js';
 import { dispatch, ALL_CHANNELS, testChannel } from '../../../src/services/notify/dispatch.js';
@@ -317,9 +318,9 @@ describe('testChannel', () => {
 });
 
 describe('注册表完整性', () => {
-  it('ALL_CHANNELS 包含 10 个渠道', () => {
+  it('ALL_CHANNELS 包含 11 个渠道', () => {
     expect(Object.keys(ALL_CHANNELS).sort()).toEqual(
-      ['bark', 'email', 'gotify', 'notifyx', 'ntfy', 'pushplus', 'serverchan', 'telegram', 'webhook', 'wechatbot'].sort()
+      ['bark', 'email', 'gotify', 'notifyx', 'ntfy', 'pushplus', 'serverchan', 'telegram', 'webhook', 'wechatbot', 'wpush'].sort()
     );
   });
 
@@ -359,5 +360,354 @@ describe('ntfyChannel', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+describe('wpushChannel', () => {
+  it('validateConfig：缺 apikey 失败', () => {
+    expect(wpushChannel.validateConfig({}).ok).toBe(false);
+    expect(wpushChannel.validateConfig({ WPUSH_APIKEY: '  ' }).ok).toBe(false);
+    expect(wpushChannel.validateConfig({ WPUSH_APIKEY: 'WPUSHkey' }).ok).toBe(true);
+  });
+
+  it('send 成功路径：code===0，可选 channel/topic_code', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ code: 0, message: 'ok' });
+    });
+
+    const r = await wpushChannel.send(
+      { title: '标题', content: '正文' },
+      { WPUSH_APIKEY: 'WPUSHsecret', WPUSH_CHANNEL: 'feishu', WPUSH_TOPIC_CODE: 'topic-1' }
+    );
+    expect(r.success).toBe(true);
+    expect(r.channel).toBe('wpush');
+    expect(captured.mock.calls[0][0]).toBe('https://api.wpush.cn/api/v1/send');
+    const body = JSON.parse(captured.mock.calls[0][1].body);
+    expect(body).toEqual({
+      apikey: 'WPUSHsecret',
+      title: '标题',
+      content: '正文',
+      channel: 'feishu',
+      topic_code: 'topic-1'
+    });
+  });
+
+  it('send：code!==0 → 失败，且错误信息不含 apikey', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ code: 40001, message: 'invalid WPUSHshould-not-leak', apikey: 'WPUSHshould-not-leak' })
+    );
+    const r = await wpushChannel.send(
+      { title: 'T', content: 'C' },
+      { WPUSH_APIKEY: 'WPUSHshould-not-leak' }
+    );
+    expect(r.success).toBe(false);
+    expect(r.error).toContain('40001');
+    expect(r.error).not.toContain('WPUSHshould-not-leak');
+    expect(JSON.stringify(r.raw)).not.toContain('WPUSHshould-not-leak');
+  });
+
+  it('第三方回显 apikey 时通知日志不保存密钥', async () => {
+    const apiKey = 'WPUSHlog-secret';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ code: 40001, message: `invalid ${apiKey}`, apikey: apiKey })
+    );
+    await dispatch(
+      { title: '测试', content: '正文' },
+      { ENABLED_NOTIFIERS: ['wpush'], WPUSH_APIKEY: apiKey },
+      { env, subId: 'wpush-sub' }
+    );
+    const logs = await query(env, { subId: 'wpush-sub' });
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs)).not.toContain(apiKey);
+  });
+
+  it('网络异常信息回显 apikey 时脱敏', async () => {
+    const apiKey = 'WPUSHnetwork-secret';
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error(`network failed for ${apiKey}`));
+    const result = await wpushChannel.send(
+      { title: '测试', content: '正文' },
+      { WPUSH_APIKEY: apiKey }
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).not.toContain(apiKey);
+  });
+
+  it('配置缺失 → 直接失败', async () => {
+    const r = await wpushChannel.send({ title: 'T', content: 'C' }, {});
+    expect(r.success).toBe(false);
+  });
+});
+
+describe('serverChanChannel（Turbo / Server酱 3 / Max 路由与脱敏）', () => {
+  it('resolveServerChanEndpoint：正确路由 Max / SC3 / Turbo 并自动去除首尾空白、严格保留大小写', () => {
+    const maxKey = 'scx-12345-AbCdEfGhIjKlMnOpQrStUvWx';
+    const maxRes = resolveServerChanEndpoint(`  ${maxKey}  `);
+    expect(maxRes).toEqual({
+      ok: true,
+      sendkey: maxKey,
+      endpoint: 'https://12345.max.ft07.com/scx-12345-AbCdEfGhIjKlMnOpQrStUvWx.send'
+    });
+
+    const sc3Key = 'sctp12345tAbCdEf';
+    expect(resolveServerChanEndpoint(sc3Key)).toEqual({
+      ok: true,
+      sendkey: sc3Key,
+      endpoint: 'https://12345.push.ft07.com/send/sctp12345tAbCdEf.send'
+    });
+
+    const turboKey = 'SCT12345TAbCdEf';
+    expect(resolveServerChanEndpoint(turboKey)).toEqual({
+      ok: true,
+      sendkey: turboKey,
+      endpoint: 'https://sctapi.ftqq.com/SCT12345TAbCdEf.send'
+    });
+  });
+
+  it('send：Server酱 Max 路由至 <uid>.max.ft07.com 并发送表单 POST', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ code: 0, message: '', data: { pushid: '1' } });
+    });
+
+    const sendkey = 'scx-12345-AbCdEfGhIjKlMnOpQrStUvWx';
+    const r = await serverChanChannel.send(
+      { title: '订阅提醒', content: 'Netflix 将于明天到期' },
+      { SERVERCHAN_SENDKEY: ` ${sendkey} ` }
+    );
+
+    expect(r.success).toBe(true);
+    expect(r.channel).toBe('serverchan');
+    expect(captured).toHaveBeenCalledTimes(1);
+    const [url, init] = captured.mock.calls[0];
+    expect(url).toBe('https://12345.max.ft07.com/scx-12345-AbCdEfGhIjKlMnOpQrStUvWx.send');
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    const params = new URLSearchParams(init.body);
+    expect(params.get('title')).toBe('订阅提醒');
+    expect(params.get('desp')).toContain('Netflix 将于明天到期');
+  });
+
+  it('send：Server酱 3 路由至 <uid>.push.ft07.com/send/<key>.send', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ code: 0, message: '' });
+    });
+
+    const r = await serverChanChannel.send(
+      { title: 'SC3 标题', content: 'SC3 内容' },
+      { SERVERCHAN_SENDKEY: 'sctp12345tAbCdEf' }
+    );
+
+    expect(r.success).toBe(true);
+    const [url, init] = captured.mock.calls[0];
+    expect(url).toBe('https://12345.push.ft07.com/send/sctp12345tAbCdEf.send');
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    const params = new URLSearchParams(init.body);
+    expect(params.get('title')).toBe('SC3 标题');
+    expect(params.get('desp')).toContain('SC3 内容');
+  });
+
+  it('send：Server酱 Turbo 路由至 sctapi.ftqq.com/<key>.send', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ code: 0, message: '' });
+    });
+
+    const r = await serverChanChannel.send(
+      { title: 'Turbo 标题', content: 'Turbo 内容' },
+      { SERVERCHAN_SENDKEY: 'SCT12345TAbCdEf' }
+    );
+
+    expect(r.success).toBe(true);
+    const [url, init] = captured.mock.calls[0];
+    expect(url).toBe('https://sctapi.ftqq.com/SCT12345TAbCdEf.send');
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+  });
+
+  it.each([
+    'scx-0-abc',
+    'scx-abc-def',
+    'scx-1-',
+    'scx-1',
+    'scx-123456789012345678901-abc'
+  ])('非法 scx- SendKey (%s)：显式报错、不回退 sctapi 且错误信息不泄露密钥', async (badKey) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const v = serverChanChannel.validateConfig({ SERVERCHAN_SENDKEY: badKey });
+    expect(v.ok).toBe(false);
+    expect(v.error).toBeTruthy();
+    expect(v.error).not.toContain(badKey);
+
+    const r = await serverChanChannel.send(
+      { title: 'T', content: 'C' },
+      { SERVERCHAN_SENDKEY: badKey }
+    );
+    expect(r.success).toBe(false);
+    expect(r.error).toBeTruthy();
+    expect(r.error).not.toContain(badKey);
+    expect(r.error).not.toContain('sctapi.ftqq.com');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['sctpabc', 'sctp-123', 'sctp123'])('非法 sctp SendKey (%s)：显式报错、不回退 sctapi 且不泄露密钥', async (badKey) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const v = serverChanChannel.validateConfig({ SERVERCHAN_SENDKEY: badKey });
+    expect(v.ok).toBe(false);
+    expect(v.error).not.toContain(badKey);
+
+    const r = await serverChanChannel.send(
+      { title: 'T', content: 'C' },
+      { SERVERCHAN_SENDKEY: badKey }
+    );
+    expect(r.success).toBe(false);
+    expect(r.error).not.toContain(badKey);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('空白 SendKey → 失败且不发起请求', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    expect(serverChanChannel.validateConfig({ SERVERCHAN_SENDKEY: '   ' }).ok).toBe(false);
+    const r = await serverChanChannel.send({ title: 'T', content: 'C' }, { SERVERCHAN_SENDKEY: '   ' });
+    expect(r.success).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('上游响应或网络异常回显 SendKey/URL 时脱敏且日志不泄露密钥', async () => {
+    const sendkey = 'scx-12345-AbCdEfGhIjKlMnOpQrStUvWx';
+    const endpoint = `https://12345.max.ft07.com/${sendkey}.send`;
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({ code: 40001, message: `bad key ${sendkey} at ${endpoint}`, sendkey }, { status: 400 })
+    );
+    await dispatch(
+      { title: '测试', content: '正文' },
+      { ENABLED_NOTIFIERS: ['serverchan'], SERVERCHAN_SENDKEY: sendkey },
+      { env, subId: 'scx-sub' }
+    );
+    const logs = await query(env, { subId: 'scx-sub' });
+    expect(logs).toHaveLength(1);
+    expect(logs[0].status).toBe('failed');
+    expect(JSON.stringify(logs)).not.toContain(sendkey);
+    expect(JSON.stringify(logs)).not.toContain(endpoint);
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error(`fetch failed for ${endpoint}`));
+    const netRes = await serverChanChannel.send(
+      { title: '测试', content: '正文' },
+      { SERVERCHAN_SENDKEY: sendkey }
+    );
+    expect(netRes.success).toBe(false);
+    expect(netRes.error).not.toContain(sendkey);
+    expect(netRes.error).not.toContain(endpoint);
+  });
+});
+
+describe('渠道边界加固与脱敏回归测试', () => {
+  it('ntfyChannel 中文标题采用 RFC 2047 编码，构造 Headers 不抛 ByteString TypeError', async () => {
+    let capturedHeaders = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      capturedHeaders = new Headers(init.headers);
+      return jsonResponse({ id: '1' });
+    });
+    const r = await ntfyChannel.send(
+      { title: '订阅到期/续费提醒', content: '中文正文' },
+      { NTFY_SERVER: 'https://ntfy.sh', NTFY_TOPIC: 'my-topic' }
+    );
+    expect(r.success).toBe(true);
+    expect(capturedHeaders.get('Title')).toMatch(/^=\?UTF-8\?B\?.+\?=$/);
+  });
+
+  it('ntfyChannel 仅斜杠的 topic 被拒绝', async () => {
+    const r = await ntfyChannel.send({ title: 't', content: 'c' }, { NTFY_TOPIC: '///' });
+    expect(r.success).toBe(false);
+  });
+
+  it('webhookChannel GET/HEAD 不携带 body 且大小写覆盖 Content-Type', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured(init);
+      return new Response('ok', { status: 200 });
+    });
+
+    const rGet = await webhookChannel.send(
+      { title: 'T', content: 'C' },
+      { WEBHOOK_URL: 'https://x.example/hook', WEBHOOK_METHOD: 'GET' }
+    );
+    expect(rGet.success).toBe(true);
+    expect(captured.mock.calls[0][0].method).toBe('GET');
+    expect(captured.mock.calls[0][0].body).toBeUndefined();
+
+    const rPost = await webhookChannel.send(
+      { title: 'T', content: 'C' },
+      {
+        WEBHOOK_URL: 'https://x.example/hook',
+        WEBHOOK_METHOD: 'POST',
+        WEBHOOK_HEADERS: JSON.stringify({ 'content-type': 'text/plain' })
+      }
+    );
+    expect(rPost.success).toBe(true);
+    const headers = captured.mock.calls[1][0].headers;
+    expect(headers['content-type']).toBe('text/plain');
+    expect(headers['Content-Type']).toBeUndefined();
+  });
+
+  it('barkChannel 错误信息不泄露 URL/密码，且支持反向代理子路径 + device_key', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      captured(url);
+      return jsonResponse({ code: 400, message: 'bad' }, { status: 400 });
+    });
+
+    const r = await barkChannel.send(
+      { title: 'T', content: 'C' },
+      { BARK_SERVER: 'https://user:supersecret@my-bark.example/bark', BARK_DEVICE_KEY: 'DEVKEY999' }
+    );
+    expect(r.success).toBe(false);
+    expect(captured.mock.calls[0][0]).toBe('https://my-bark.example/bark/push');
+    expect(r.error).not.toContain('supersecret');
+    expect(r.error).not.toContain('my-bark.example');
+  });
+
+  it('gotifyChannel 使用 X-Gotify-Key 请求头而非 URL query string', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ id: 1 });
+    });
+    const r = await gotifyChannel.send(
+      { title: 'T', content: 'C' },
+      { GOTIFY_SERVER_URL: 'https://gotify.example/message', GOTIFY_APP_TOKEN: 'APPSECRET123' }
+    );
+    expect(r.success).toBe(true);
+    expect(captured.mock.calls[0][0]).toBe('https://gotify.example/message');
+    expect(captured.mock.calls[0][0]).not.toContain('APPSECRET123');
+    expect(captured.mock.calls[0][1].headers['X-Gotify-Key']).toBe('APPSECRET123');
+  });
+
+  it('dispatch 去重重复渠道名并对日志中的错误与 raw 进行密钥脱敏', async () => {
+    const token = 'SUPER_SECRET_BOT_TOKEN_XYZ';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ ok: false, description: `invalid token ${token}` }, { status: 401 })
+    );
+    const res = await dispatch(
+      { title: 'T', content: 'C' },
+      {
+        ENABLED_NOTIFIERS: ['telegram', 'telegram'],
+        TG_BOT_TOKEN: token,
+        TG_CHAT_ID: '123'
+      },
+      { env, subId: 'redact-sub' }
+    );
+    expect(res.attempted).toBe(1);
+    const logs = await query(env, { subId: 'redact-sub' });
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs)).not.toContain(token);
   });
 });

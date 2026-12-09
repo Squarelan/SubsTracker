@@ -2,14 +2,16 @@
 /**
  * PushPlus 通知渠道
  */
-import {ok, fail, errorMessage, fetchWithTimeout } from './channel.js';
+import { ok, fail, errorMessage, fetchWithTimeout, redactSecrets } from './channel.js';
 
 /** @type {import('./channel.js').Channel} */
 export const pushplusChannel = {
   name: 'pushplus',
 
   validateConfig(config) {
-    if (!config.PUSHPLUS_TOKEN) return { ok: false, error: '缺少 PUSHPLUS_TOKEN' };
+    if (!config.PUSHPLUS_TOKEN || !String(config.PUSHPLUS_TOKEN).trim()) {
+      return { ok: false, error: '缺少 PUSHPLUS_TOKEN' };
+    }
     return { ok: true };
   },
 
@@ -19,13 +21,17 @@ export const pushplusChannel = {
 
     /** @type {Record<string, any>} */
     const body = {
-      token: config.PUSHPLUS_TOKEN,
+      token: String(config.PUSHPLUS_TOKEN).trim(),
       title: payload.title || '订阅提醒',
       content: `## ${payload.title || '订阅提醒'}\n\n${payload.content || ''}`,
       template: 'markdown'
     };
-    if (config.PUSHPLUS_TOPIC) body.topic = config.PUSHPLUS_TOPIC;
-    if (config.PUSHPLUS_CHANNEL) body.channel = config.PUSHPLUS_CHANNEL;
+    if (config.PUSHPLUS_TOPIC && String(config.PUSHPLUS_TOPIC).trim()) {
+      body.topic = String(config.PUSHPLUS_TOPIC).trim();
+    }
+    if (config.PUSHPLUS_CHANNEL && String(config.PUSHPLUS_CHANNEL).trim()) {
+      body.channel = String(config.PUSHPLUS_CHANNEL).trim();
+    }
 
     try {
       const r = await fetchWithTimeout('https://www.pushplus.plus/send', {
@@ -34,11 +40,15 @@ export const pushplusChannel = {
         body: JSON.stringify(body)
       });
       const result = await r.json().catch(() => ({}));
-      return result && result.code === 200
+      return r.ok && result && result.code === 200
         ? ok('pushplus', result)
-        : fail('pushplus', `PushPlus 返回 code=${result?.code} ${result?.msg || ''}`, result);
+        : fail(
+            'pushplus',
+            `PushPlus 返回 HTTP ${r.status ?? '?'} code=${result?.code ?? '未知'} ${result?.msg || ''}`.trim(),
+            result
+          );
     } catch (err) {
-      return fail('pushplus', errorMessage(err));
+      return fail('pushplus', redactSecrets(errorMessage(err), config));
     }
   },
 

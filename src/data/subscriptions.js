@@ -31,21 +31,6 @@ import { CURRENCY_SYMBOLS } from '../core/currency-format.js';
 const VALID_CURRENCIES = new Set(Object.keys(CURRENCY_SYMBOLS));
 
 /**
- * 校验并归一化金额。
- * 拒绝 NaN、非数字、负数；合法则返回数值，否则返回 null。
- * 防止非法 amount（字符串/NaN）进入存储后污染仪表盘聚合计算。
- *
- * @param {*} amount
- * @returns {number|null}
- */
-function normalizeAmount(amount) {
-  if (amount === undefined || amount === null || amount === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return num;
-}
-
-/**
  * 校验并归一化币种代码。
  * 仅放行 CURRENCY_SYMBOLS 中已知的货币，未知/非法一律回退 CNY。
  * 防止任意字符串进入存储后被前端无转义渲染或作为 XSS 载荷。
@@ -56,30 +41,6 @@ function normalizeAmount(amount) {
 function normalizeCurrency(currency) {
   const code = String(currency || 'CNY').toUpperCase();
   return VALID_CURRENCIES.has(code) ? code : 'CNY';
-}
-
-/**
- * 校验并归一化续订周期单位。
- * 仅放行 day/month/year，非法值回退 month。
- * 防止非法 unit 进入 addCalendarPeriodInTimezone 的 while 循环导致死循环（DoS）。
- *
- * @param {*} unit
- * @returns {string}
- */
-const VALID_PERIOD_UNITS = ['day', 'month', 'year'];
-function normalizePeriodUnit(unit) {
-  return VALID_PERIOD_UNITS.includes(unit) ? unit : 'month';
-}
-
-/**
- * 校验续订周期数值，防 0/负数/NaN 导致 while 永不推进。
- *
- * @param {*} value
- * @returns {number}
- */
-function normalizePeriodValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
 }
 
 /**
@@ -126,6 +87,51 @@ function buildTimezoneDate(year, month, day, timezone) {
   );
 }
 
+const VALID_PERIOD_UNITS = new Set(['day', 'month', 'year']);
+
+/**
+ * 校验并归一化续订周期（未传时走 fallback，传非法值时返回 error）。
+ * @param {any} rawValue
+ * @param {any} rawUnit
+ * @param {number} fallbackValue
+ * @param {string} fallbackUnit
+ * @returns {{ ok: true, periodValue: number, periodUnit: 'day'|'month'|'year' } | { ok: false, message: string }}
+ */
+function parsePeriod(rawValue, rawUnit, fallbackValue = 1, fallbackUnit = 'month') {
+  let periodValue = fallbackValue;
+  if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
+    const n = Number(rawValue);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 1000) {
+      return { ok: false, message: '周期数值必须为 1 到 1000 之间的整数' };
+    }
+    periodValue = n;
+  }
+  let periodUnit = fallbackUnit;
+  if (rawUnit !== undefined && rawUnit !== null && rawUnit !== '') {
+    const u = String(rawUnit).trim();
+    if (!VALID_PERIOD_UNITS.has(u)) {
+      return { ok: false, message: '周期单位必须为 day、month 或 year' };
+    }
+    periodUnit = u;
+  }
+  return {
+    ok: true,
+    periodValue,
+    periodUnit: /** @type {'day'|'month'|'year'} */ (periodUnit)
+  };
+}
+
+/**
+ * 归一化金额（空字符串 / null / undefined -> null；数值字符串转为 number）。
+ * @param {any} raw
+ * @returns {number | null}
+ */
+function parseOptionalAmount(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 /**
  * 获取所有订阅（从新 repo 读取）。
  * 会附带 reminderRules / reminderRulesSummary，供列表展示真实提醒策略。
@@ -135,14 +141,12 @@ function buildTimezoneDate(year, month, day, timezone) {
  */
 async function getAllSubscriptions(env) {
   try {
-    const { listForSubscription, formatRulesSummary, legacyFieldToRule } = await import('./reminders.repo.js');
+    const { listForSubscriptionRaw, formatRulesSummary, legacyFieldToRule } = await import('./reminders.repo.js');
     const subs = await subRepo.listAll(env);
     return Promise.all(
       subs.map(async (sub) => {
-        let rules = await listForSubscription(env, sub.id);
-        if (rules.length === 0) {
-          rules = [legacyFieldToRule(sub)];
-        }
+        const rawRules = await listForSubscriptionRaw(env, sub.id);
+        const rules = rawRules !== null ? rawRules : [legacyFieldToRule(sub)];
         return {
           ...sub,
           reminderRules: rules,
@@ -209,16 +213,21 @@ async function createSubscription(subscription, env) {
     const timezone = config.TIMEZONE || 'Asia/Shanghai';
     const now = getNowInTimezone(timezone);
     const todayMidnight = getTimezoneMidnightTimestamp(now.utc, timezone);
+    const autoRenew = subscription.autoRenew !== false;
     const startDate = parseOptionalDateInTimezone(subscription.startDate, timezone);
     let expiryDate = parseOptionalDateInTimezone(subscription.expiryDate, timezone);
     if (!expiryDate) {
       return { success: false, message: '到期日期格式无效' };
     }
 
+    const periodParsed = parsePeriod(subscription.periodValue, subscription.periodUnit, 1, 'month');
+    if (!periodParsed.ok) {
+      return { success: false, message: periodParsed.message };
+    }
+    const { periodValue, periodUnit } = periodParsed;
+    const hasExplicitPeriod = Boolean(subscription.periodValue && subscription.periodUnit);
+
     let useLunar = !!subscription.useLunar;
-    // 归一化续订周期，防止非法 unit/value 进入 while 循环导致死循环
-    const periodUnit = normalizePeriodUnit(subscription.periodUnit);
-    const periodValue = normalizePeriodValue(subscription.periodValue);
     if (useLunar) {
       const expiryParts = getTimezoneDateParts(expiryDate, timezone);
       let lunar = lunarCalendar.solar2lunar(
@@ -226,25 +235,41 @@ async function createSubscription(subscription, env) {
         expiryParts.month,
         expiryParts.day
       );
+      if (!lunar) {
+        return { success: false, message: '农历日期超出支持范围（1900-2100年）' };
+      }
 
-      if (lunar) {
-        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
+      if (autoRenew && hasExplicitPeriod) {
+        let guard = 0;
+        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && guard < 120) {
+          const prevMid = getTimezoneMidnightTimestamp(expiryDate, timezone);
           lunar = lunarBiz.addLunarPeriod(lunar, periodValue, periodUnit);
-          const solar = lunarBiz.lunar2solar(lunar);
-          expiryDate = buildTimezoneDate(solar.year, solar.month, solar.day, timezone);
+          const solar = lunar ? lunarBiz.lunar2solar(lunar) : null;
+          if (!solar) break;
+          const nextDate = buildTimezoneDate(solar.year, solar.month, solar.day, timezone);
+          const nextMid = getTimezoneMidnightTimestamp(nextDate, timezone);
+          if (Number.isNaN(nextMid) || nextMid <= prevMid) break;
+          expiryDate = nextDate;
+          guard++;
         }
       }
     } else {
-      if (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
-        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
-          const endOfMonth = !!subscription.endOfMonth && !useLunar;
-          expiryDate = addCalendarPeriodInTimezone(
+      if (autoRenew && getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && hasExplicitPeriod) {
+        const endOfMonth = !!subscription.endOfMonth && !useLunar;
+        let guard = 0;
+        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && guard < 120) {
+          const prevMid = getTimezoneMidnightTimestamp(expiryDate, timezone);
+          const nextDate = addCalendarPeriodInTimezone(
             expiryDate,
             periodValue,
             periodUnit,
             timezone,
             { endOfMonth }
           );
+          const nextMid = getTimezoneMidnightTimestamp(nextDate, timezone);
+          if (Number.isNaN(nextMid) || nextMid <= prevMid) break;
+          expiryDate = nextDate;
+          guard++;
         }
       }
     }
@@ -253,37 +278,38 @@ async function createSubscription(subscription, env) {
     const normalizedStartDate = startDate ? startDate.toISOString() : null;
     const normalizedExpiryDate = expiryDate.toISOString();
     const endOfMonthFlag = !!subscription.endOfMonth && !useLunar;
+    const normalizedAmount = parseOptionalAmount(subscription.amount);
+    const normalizedCategory =
+      typeof subscription.category === 'string' ? subscription.category.trim() : '';
 
     const initialPaymentDate = normalizedStartDate || now.utc.toISOString();
-    const validatedAmount = normalizeAmount(subscription.amount);
-    const validatedCurrency = normalizeCurrency(subscription.currency);
     const newSubscription = {
-      id: Date.now().toString(),
-      name: subscription.name,
+      id: crypto.randomUUID(),
+      name: String(subscription.name).trim(),
       subscriptionMode: subscription.subscriptionMode || 'cycle',
-      customType: subscription.customType || '',
-      category: subscription.category ? subscription.category.trim() : '',
+      customType: typeof subscription.customType === 'string' ? subscription.customType : '',
+      category: normalizedCategory,
       startDate: normalizedStartDate,
       expiryDate: normalizedExpiryDate,
-      periodValue: periodValue,
-      periodUnit: periodUnit,
+      periodValue,
+      periodUnit,
       endOfMonth: endOfMonthFlag,
       reminderUnit: reminderSetting.unit,
       reminderValue: reminderSetting.value,
       reminderDays: reminderSetting.unit === 'day' ? reminderSetting.value : undefined,
       reminderHours: reminderSetting.unit === 'hour' ? reminderSetting.value : undefined,
-      notes: subscription.notes || '',
-      amount: validatedAmount,
-      currency: validatedCurrency,
+      notes: typeof subscription.notes === 'string' ? subscription.notes : '',
+      amount: normalizedAmount,
+      currency: normalizeCurrency(subscription.currency),
       lastPaymentDate: initialPaymentDate,
       paymentHistory:
-        validatedAmount !== null
+        normalizedAmount !== null
           ? [
               {
-                id: Date.now().toString(),
+                id: crypto.randomUUID(),
                 date: initialPaymentDate,
-                amount: validatedAmount,
-                currency: validatedCurrency,
+                amount: normalizedAmount,
+                currency: normalizeCurrency(subscription.currency),
                 type: 'initial',
                 note: '初始订阅',
                 periodStart: normalizedStartDate || initialPaymentDate,
@@ -292,7 +318,7 @@ async function createSubscription(subscription, env) {
             ]
           : [],
       isActive: subscription.isActive !== false,
-      autoRenew: subscription.autoRenew !== false,
+      autoRenew,
       useLunar: useLunar,
       createdAt: new Date().toISOString()
     };
@@ -329,20 +355,30 @@ async function updateSubscription(id, subscription, env) {
     const timezone = config.TIMEZONE || 'Asia/Shanghai';
     const now = getNowInTimezone(timezone);
     const todayMidnight = getTimezoneMidnightTimestamp(now.utc, timezone);
+    const autoRenew = subscription.autoRenew !== undefined
+      ? subscription.autoRenew
+      : existing.autoRenew !== undefined
+        ? existing.autoRenew
+        : true;
     const incomingStartDate = parseOptionalDateInTimezone(subscription.startDate, timezone);
     let expiryDate = parseOptionalDateInTimezone(subscription.expiryDate, timezone);
     if (!expiryDate) {
       return { success: false, message: '到期日期格式无效' };
     }
 
+    const periodParsed = parsePeriod(
+      subscription.periodValue,
+      subscription.periodUnit,
+      existing.periodValue || 1,
+      existing.periodUnit || 'month'
+    );
+    if (!periodParsed.ok) {
+      return { success: false, message: periodParsed.message };
+    }
+    const { periodValue, periodUnit } = periodParsed;
+    const hasExplicitPeriod = Boolean(subscription.periodValue && subscription.periodUnit);
+
     let useLunar = !!subscription.useLunar;
-    // 归一化续订周期（优先用本次提交值，否则沿用已有值），防止非法 unit/value 死循环
-    const periodUnit = normalizePeriodUnit(
-      subscription.periodUnit !== undefined ? subscription.periodUnit : existing.periodUnit
-    );
-    const periodValue = normalizePeriodValue(
-      subscription.periodValue !== undefined ? subscription.periodValue : existing.periodValue
-    );
     if (useLunar) {
       const expiryParts = getTimezoneDateParts(expiryDate, timezone);
       let lunar = lunarCalendar.solar2lunar(
@@ -353,27 +389,40 @@ async function updateSubscription(id, subscription, env) {
       if (!lunar) {
         return { success: false, message: '农历日期超出支持范围（1900-2100年）' };
       }
-      if (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
-        do {
+      if (autoRenew && getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && hasExplicitPeriod) {
+        let guard = 0;
+        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && guard < 120) {
+          const prevMid = getTimezoneMidnightTimestamp(expiryDate, timezone);
           lunar = lunarBiz.addLunarPeriod(lunar, periodValue, periodUnit);
-          const solar = lunarBiz.lunar2solar(lunar);
-          expiryDate = buildTimezoneDate(solar.year, solar.month, solar.day, timezone);
-        } while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight);
+          const solar = lunar ? lunarBiz.lunar2solar(lunar) : null;
+          if (!solar) break;
+          const nextDate = buildTimezoneDate(solar.year, solar.month, solar.day, timezone);
+          const nextMid = getTimezoneMidnightTimestamp(nextDate, timezone);
+          if (Number.isNaN(nextMid) || nextMid <= prevMid) break;
+          expiryDate = nextDate;
+          guard++;
+        }
       }
     } else {
       const endOfMonth =
         subscription.endOfMonth !== undefined
           ? !!subscription.endOfMonth && !useLunar
           : !!existing.endOfMonth && !useLunar;
-      if (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
-        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight) {
-          expiryDate = addCalendarPeriodInTimezone(
+      if (autoRenew && getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && hasExplicitPeriod) {
+        let guard = 0;
+        while (getTimezoneMidnightTimestamp(expiryDate, timezone) < todayMidnight && guard < 120) {
+          const prevMid = getTimezoneMidnightTimestamp(expiryDate, timezone);
+          const nextDate = addCalendarPeriodInTimezone(
             expiryDate,
             periodValue,
             periodUnit,
             timezone,
             { endOfMonth }
           );
+          const nextMid = getTimezoneMidnightTimestamp(nextDate, timezone);
+          if (Number.isNaN(nextMid) || nextMid <= prevMid) break;
+          expiryDate = nextDate;
+          guard++;
         }
       }
     }
@@ -390,29 +439,31 @@ async function updateSubscription(id, subscription, env) {
     };
     const reminderSetting = resolveReminderSetting(reminderSource);
 
-    const newAmount = subscription.amount !== undefined
-      ? normalizeAmount(subscription.amount)
-      : existing.amount;
+    const newAmount =
+      subscription.amount !== undefined
+        ? parseOptionalAmount(subscription.amount)
+        : existing.amount;
     const newCurrency = normalizeCurrency(
       subscription.currency !== undefined ? subscription.currency : existing.currency
     );
-    let paymentHistory = existing.paymentHistory || [];
+    let paymentHistory = [...(existing.paymentHistory || [])];
 
-    const hasInitialPayment = paymentHistory.some((p) => p.type === 'initial');
-    const amountChanged = newAmount !== existing.amount ||
+    const hasInitialPayment = paymentHistory.some((p) => p && p.type === 'initial');
+    const amountChanged =
+      newAmount !== existing.amount ||
       (subscription.currency !== undefined && newCurrency !== existing.currency);
 
     if (amountChanged && hasInitialPayment) {
-      const idx = paymentHistory.findIndex((p) => p.type === 'initial');
+      const idx = paymentHistory.findIndex((p) => p && p.type === 'initial');
       paymentHistory[idx] = {
         ...paymentHistory[idx],
         amount: newAmount,
         currency: newCurrency
       };
-    } else if (!hasInitialPayment && newAmount !== null && newAmount !== undefined && newAmount > 0) {
+    } else if (!hasInitialPayment && typeof newAmount === 'number' && newAmount > 0) {
       const initialDate = existing.startDate || existing.createdAt || new Date().toISOString();
       paymentHistory.unshift({
-        id: Date.now().toString(),
+        id: crypto.randomUUID(),
         date: initialDate,
         amount: newAmount,
         currency: newCurrency,
@@ -423,24 +474,35 @@ async function updateSubscription(id, subscription, env) {
       });
     }
 
+    const resolvedStartDate =
+      subscription.startDate === undefined
+        ? existing.startDate
+        : subscription.startDate === '' || subscription.startDate === null
+          ? null
+          : incomingStartDate
+            ? incomingStartDate.toISOString()
+            : existing.startDate;
+
+    const resolvedCategory =
+      subscription.category === undefined
+        ? existing.category || ''
+        : typeof subscription.category === 'string'
+          ? subscription.category.trim()
+          : '';
+
     const merged = {
       ...existing,
-      name: subscription.name,
+      name: String(subscription.name).trim(),
       subscriptionMode: subscription.subscriptionMode || existing.subscriptionMode || 'cycle',
-      customType: subscription.customType || existing.customType || '',
-      category:
-        subscription.category !== undefined
-          ? subscription.category.trim()
-          : existing.category || '',
-      startDate:
-        subscription.startDate !== undefined
-          ? incomingStartDate
-            ? incomingStartDate.toISOString()
-            : existing.startDate
-          : existing.startDate,
+      customType:
+        subscription.customType !== undefined
+          ? String(subscription.customType)
+          : existing.customType || '',
+      category: resolvedCategory,
+      startDate: resolvedStartDate,
       expiryDate: expiryDate.toISOString(),
-      periodValue: periodValue,
-      periodUnit: periodUnit,
+      periodValue,
+      periodUnit,
       endOfMonth:
         subscription.endOfMonth !== undefined
           ? !!subscription.endOfMonth && !useLunar
@@ -449,7 +511,8 @@ async function updateSubscription(id, subscription, env) {
       reminderValue: reminderSetting.value,
       reminderDays: reminderSetting.unit === 'day' ? reminderSetting.value : undefined,
       reminderHours: reminderSetting.unit === 'hour' ? reminderSetting.value : undefined,
-      notes: subscription.notes || '',
+      notes:
+        subscription.notes !== undefined ? String(subscription.notes) : existing.notes || '',
       amount: newAmount,
       currency: newCurrency,
       lastPaymentDate:
@@ -459,12 +522,7 @@ async function updateSubscription(id, subscription, env) {
         now.utc.toISOString(),
       paymentHistory,
       isActive: subscription.isActive !== undefined ? subscription.isActive : existing.isActive,
-      autoRenew:
-        subscription.autoRenew !== undefined
-          ? subscription.autoRenew
-          : existing.autoRenew !== undefined
-            ? existing.autoRenew
-            : true,
+      autoRenew,
       useLunar: useLunar,
       updatedAt: new Date().toISOString()
     };
@@ -531,10 +589,21 @@ async function manualRenewSubscription(id, env, options = {}) {
     const paymentDate = options.paymentDate
       ? parseDateInputInTimezone(options.paymentDate, timezone)
       : now.utc;
-    const amount = options.amount !== undefined
-      ? (normalizeAmount(options.amount) ?? 0)
-      : subscription.amount || 0;
-    const periodMultiplier = options.periodMultiplier || 1;
+    if (Number.isNaN(paymentDate.getTime())) {
+      return { success: false, message: '支付日期格式无效' };
+    }
+    const rawAmount = options.amount !== undefined ? options.amount : subscription.amount || 0;
+    const amount = Number.isFinite(Number(rawAmount)) ? Number(rawAmount) : 0;
+    const periodMultiplier =
+      options.periodMultiplier !== undefined ? Number(options.periodMultiplier) : 1;
+    if (
+      !Number.isFinite(periodMultiplier) ||
+      !Number.isInteger(periodMultiplier) ||
+      periodMultiplier < 1 ||
+      periodMultiplier > 120
+    ) {
+      return { success: false, message: '续订周期倍数必须为 1 到 120 之间的整数' };
+    }
     const note = options.note || '手动续订';
     const mode = subscription.subscriptionMode || 'cycle';
 
@@ -553,15 +622,28 @@ async function manualRenewSubscription(id, env, options = {}) {
     let newExpiryDate;
     if (subscription.useLunar) {
       const solarStart = getTimezoneDateParts(newStartDate, timezone);
-      let lunar = lunarCalendar.solar2lunar(solarStart.year, solarStart.month, solarStart.day);
+      const lunar = lunarCalendar.solar2lunar(solarStart.year, solarStart.month, solarStart.day);
+      if (!lunar) {
+        return { success: false, message: '农历日期超出支持范围（1900-2100年）' };
+      }
       let nextLunar = lunar;
       for (let i = 0; i < periodMultiplier; i++) {
-        nextLunar = lunarBiz.addLunarPeriod(nextLunar, subscription.periodValue, subscription.periodUnit);
+        nextLunar = lunarBiz.addLunarPeriod(
+          nextLunar,
+          Number(subscription.periodValue),
+          subscription.periodUnit
+        );
+        if (!nextLunar) {
+          return { success: false, message: '农历续订日期超出支持范围（1900-2100年）' };
+        }
       }
       const solar = lunarBiz.lunar2solar(nextLunar);
+      if (!solar) {
+        return { success: false, message: '农历续订日期超出支持范围（1900-2100年）' };
+      }
       newExpiryDate = buildTimezoneDate(solar.year, solar.month, solar.day, timezone);
     } else {
-      const totalPeriodValue = subscription.periodValue * periodMultiplier;
+      const totalPeriodValue = Number(subscription.periodValue) * periodMultiplier;
       newExpiryDate = addCalendarPeriodInTimezone(
         newStartDate,
         totalPeriodValue,
@@ -571,11 +653,15 @@ async function manualRenewSubscription(id, env, options = {}) {
       );
     }
 
+    if (Number.isNaN(newExpiryDate.getTime())) {
+      return { success: false, message: '续订到期日计算失败' };
+    }
+
     const paymentRecord = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       date: paymentDate.toISOString(),
       amount,
-      currency: subscription.currency || 'CNY',
+      currency: normalizeCurrency(subscription.currency),
       type: 'manual',
       note,
       periodStart: newStartDate.toISOString(),
@@ -691,7 +777,7 @@ async function updatePaymentRecord(subscriptionId, paymentId, paymentData, env) 
       date: normalizedPaymentDate ? normalizedPaymentDate.toISOString() : paymentHistory[paymentIndex].date,
       amount:
         paymentData.amount !== undefined
-          ? normalizeAmount(paymentData.amount)
+          ? parseOptionalAmount(paymentData.amount)
           : paymentHistory[paymentIndex].amount,
       currency:
         normalizeCurrency(
@@ -753,6 +839,7 @@ async function toggleSubscriptionStatus(id, isActive, env) {
 }
 
 export {
+  trimPaymentHistory,
   getAllSubscriptions,
   getSubscription,
   createSubscription,

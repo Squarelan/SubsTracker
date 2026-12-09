@@ -1,6 +1,6 @@
 # SubsTracker — 订阅管理与提醒系统
 
-基于 **Cloudflare Workers + KV** 的轻量级订阅到期提醒。在网页里管理订阅，到点通过 Telegram / Bark / 企业微信 / ntfy 等 **10 种渠道** 推送，并自带发送与调度日志方便排查。
+基于 **Cloudflare Workers + KV** 的轻量级订阅到期提醒。在网页里管理订阅，到点通过 Telegram / Bark / 企业微信 / ntfy 等 **11 种渠道** 推送，并自带发送与调度日志方便排查。
 
 **适合**：个人自托管、域名/会员/账单到期提醒。  
 **不适合**：多用户协作、复杂企业审批流。
@@ -125,10 +125,14 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 
 | 渠道 | 你需要准备 |
 |------|------------|
+| NotifyX | API Key（默认勾选） |
 | Telegram | Bot Token + Chat ID；Forum 群可选 Topic ID |
 | Bark | Device Key；自建可填 Server |
 | 企业微信 | 群机器人 Webhook |
 | ntfy | Server（默认 ntfy.sh）+ Topic；可选 Token |
+| WPUSH | API Key；可选 Channel / Topic 编码 |
+| Gotify | Server URL + Application Token |
+| Server酱 / PushPlus | SendKey / Token |
 | 邮件 | Resend API Key + 收发邮箱 |
 | Webhook | 任意 HTTP 地址 + 可选模板 |
 
@@ -205,13 +209,15 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
   → 写入「通知历史」+「调度日志」
 ```
 
+「允许发送的小时」是发送窗口。例如填 `08, 12`，命中同一条日级规则后通常只在 08 点发送一次，12 点不会重复发送；它不是每天发送两次的计划。
+
 | 现象 | 通常原因 |
 |------|----------|
 | 任务历史：不在允许发送的小时 | 当前整点不在你填的 `08` 等列表里 → **正常** |
 | 在窗口内但 sentCount=0 | 今天没有规则被命中（还没到「正好 N 天」） |
 | 有 failed 记录 | 渠道配置错 / Token 失效 / 网络拒绝 → 看错误详情 |
 | 一天只在 8 点附近收到 | 你只配置了 `08`，符合预期 |
-| 希望一天提醒多次 | 把允许小时写成多个，如 `08, 12, 20`，或留空 |
+| 希望一天提醒多次 | 添加多条小时级规则，或配置「到期后每 X 小时」规则，并确保对应小时在允许窗口内（日级规则同一天去重只发一次） |
 
 **列表上的「提醒」列**：显示该订阅真实多规则摘要（如 `提前 7/3/1 天 · 到期当天`），与后台 `reminder_rules` 一致。
 
@@ -225,9 +231,9 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 - 多规则提醒、农历周期、自动/手动续订、支付历史  
 - 季/半年快捷、公历月末选项  
 
-### 通知渠道（10）
+### 通知渠道（11）
 
-Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotify · Server酱 · PushPlus · **ntfy**
+Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotify · Server酱 · PushPlus · ntfy · **WPUSH**
 
 ### 可观测
 
@@ -296,15 +302,19 @@ Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotif
 
 启用 ntfy → Server 默认 `https://ntfy.sh` → 填自己的 Topic → 手机 ntfy App 订阅同一 Topic → 点测试。
 
-### 10. 控制台里 `beacon.min.js` / cloudflareinsights 报错？
+### 10. WPUSH 怎么配？
+
+启用 WPUSH → 在 [设置页](https://wpush.cn/settings) 获取 API Key → 可选填写渠道 / Topic 编码 → 点测试。成功条件为接口返回 `code === 0`。
+
+### 11. 控制台里 `beacon.min.js` / cloudflareinsights 报错？
 
 那是 **Cloudflare 统计脚本**，不是本项目业务代码。一般可忽略，与订阅列表无关。
 
-### 11. Authentication error [code: 10000]（部署时）
+### 12. Authentication error [code: 10000]（部署时）
 
 Token 权限不足或 Wrangler 缓存问题：检查 API Token 权限，必要时删 `.wrangler/` 后重试。
 
-### 12. 第三方系统想调通知接口？
+### 13. 第三方系统想调通知接口？
 
 在系统配置生成 **第三方 API 令牌** 后：
 
@@ -314,7 +324,14 @@ curl -X POST "https://你的域名.workers.dev/api/notify/你的令牌" \
   -d '{"title":"标题","content":"正文"}'
 ```
 
-也可用请求头：`Authorization: Bearer 你的令牌`。
+也可用请求头直接调用 `POST /api/notify`（无需把令牌放进 URL）：
+
+```bash
+curl -X POST "https://你的域名.workers.dev/api/notify" \
+  -H "Authorization: Bearer 你的令牌" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"标题","content":"正文"}'
+```
 
 ---
 
