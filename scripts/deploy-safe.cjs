@@ -24,6 +24,7 @@ function parseConfig(content) {
   return { name: stringField(top, 'name'), accountId: stringField(top, 'account_id'), origins };
 }
 function withoutCustomDomains(content, root) {
+  content = content.replace(/\r\n?/g, '\n');
   const main = stringField(content.split(/^\s*\[/m)[0], 'main');
   let result = content.replace(routeBlocks(), (whole, block) => /^\s*custom_domain\s*=\s*true\s*(?:#.*)?$/m.test(block) ? '\n' : whole);
   if (main) result = result.replace(/^\s*main\s*=.*$/m, 'main = ' + JSON.stringify(path.resolve(root, main).replace(/\\/g, '/')));

@@ -35,6 +35,15 @@ test('removes custom domains before invoking the noninteractive deployment CLI',
   assert.ok(output.includes(`directory = "${root}/public"`));
 });
 
+test('keeps account, main and assets on separate lines with Windows CRLF input', () => {
+  const root = process.platform === 'win32' ? 'C:/workspace/app' : '/workspace/app';
+  const output = withoutCustomDomains(config.replace(/\n/g, '\r\n'), root);
+  const lines = output.split(/\r?\n/);
+  assert.ok(lines.includes('account_id = "account-id"'));
+  assert.ok(lines.includes(`main = "${root}/src/index.js"`));
+  assert.ok(lines.includes(`directory = "${root}/public"`));
+});
+
 test('refuses DNS conflicts rather than enabling override flags', () => {
   assert.throws(() => assertSafeChanges({ conflicting: [{ hostname: 'sub.example.test' }] }), /DNS.*conflict/i);
 });
