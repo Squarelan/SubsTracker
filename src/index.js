@@ -11,6 +11,9 @@ import app from './app.js';
 import { ensureMigrations } from './data/migrate.js';
 import { checkExpiringSubscriptions } from './services/scheduler.js';
 
+export { ConfigCoordinator } from './services/config-coordinator.js';
+export { DeliveryCoordinator } from './services/delivery-coordinator.js';
+
 export default {
   fetch: app.fetch,
 
@@ -18,10 +21,11 @@ export default {
    * 每小时由 Cron 触发一次。
    *
    * @param {ScheduledEvent} event
-   * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+   * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SCHEDULER_ENABLED?: string }} env
    * @param {ExecutionContext} ctx
    */
   async scheduled(event, env, ctx) {
+    if (env.SCHEDULER_ENABLED === 'false') return;
     void ctx;
     try {
       await ensureMigrations(env);

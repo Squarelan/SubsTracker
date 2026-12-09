@@ -36,7 +36,8 @@ const DEFAULT_TTL_SEC = 30 * 24 * 3600;
  * @property {number} dedupedCount 因去重跳过数
  * @property {number} sentCount 实际发送通知数
  * @property {number} autoRenewedCount 自动续订订阅数
- * @property {string} status 'ok' | 'skipped' | 'error'
+ * @property {string} status 'ok' | 'partial' | 'skipped' | 'error'
+ * @property {{ attempted: number, successCount: number, failedCount: number }} [sendResult] 本次实际发送统计（重试时只计待处理渠道）
  * @property {string} [reason] 跳过原因或错误摘要
  * @property {any} [extra] 附加信息（可选）
  */
@@ -64,6 +65,13 @@ export async function writeLog(env, entry, opts = {}) {
     sentCount: entry.sentCount || 0,
     autoRenewedCount: entry.autoRenewedCount || 0,
     status: entry.status || 'ok',
+    ...(entry.sendResult ? {
+      sendResult: {
+        attempted: Number(entry.sendResult.attempted) || 0,
+        successCount: Number(entry.sendResult.successCount) || 0,
+        failedCount: Number(entry.sendResult.failedCount) || 0
+      }
+    } : {}),
     reason: entry.reason,
     extra: entry.extra
   };

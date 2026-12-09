@@ -45,6 +45,9 @@ export const ALL_CHANNELS = {
  * @property {string} [ruleId] 触发的提醒规则 ID（写日志用）
  * @property {Object} [metadata] 附加给 channel.send 的 metadata
  * @property {string} [logPrefix] console 日志前缀
+ * @property {string[]} [channels] 仅发送这些待重试渠道（仍须在配置中启用）
+ * @property {(result: import('./channel.js').ChannelResult) => Promise<any>} [onResult] 每个渠道完成后立即持久化脱敏回执
+ * @property {Array<{subId: string, ruleId?: string}>} [occurrences] 聚合通知的日志归属
  */
 
 /**
@@ -67,7 +70,9 @@ export async function dispatch(payload, config, options = {}) {
     : [];
   const prefix = options.logPrefix || '[notify]';
 
+  const requested = options.channels ? new Set(options.channels) : null;
   const channels = enabled
+    .filter((name) => !requested || requested.has(name))
     .map((name) => ALL_CHANNELS[name])
     .filter((ch) => ch != null);
 
@@ -76,14 +81,35 @@ export async function dispatch(payload, config, options = {}) {
     return { attempted: 0, successCount: 0, failedCount: 0, results: [], channelResults: {} };
   }
 
+  // 不等慢渠道结束才保存快渠道的回执，缩小第三方成功后尚未落库的窗口。
+  const receiptErrors = [];
   const settled = await Promise.allSettled(
-    channels.map((ch) =>
-      ch.send({ ...payload, metadata: options.metadata }, config).catch((err) => ({
-        success: false,
+    channels.map(async (ch) => {
+      let rawResult;
+      try {
+        rawResult = await ch.send({ ...payload, metadata: options.metadata }, config);
+      } catch (err) {
+        rawResult = {
+          success: false,
+          channel: ch.name,
+          error: err && err.message ? err.message : String(err)
+        };
+      }
+      const result = {
+        ...rawResult,
         channel: ch.name,
-        error: err && err.message ? err.message : String(err)
-      }))
-    )
+        error: rawResult.error ? redactSecrets(rawResult.error, config) : rawResult.error,
+        raw: sanitizeRawForLog(rawResult.raw, config)
+      };
+      if (options.onResult) {
+        try {
+          await options.onResult(result);
+        } catch (err) {
+          receiptErrors.push(err);
+        }
+      }
+      return result;
+    })
   );
 
   /** @type {import('./channel.js').ChannelResult[]} */
@@ -108,6 +134,15 @@ export async function dispatch(payload, config, options = {}) {
   let failedCount = 0;
   /** @type {Array<Promise<any>>} */
   const logWrites = [];
+  const logTargets = new Map();
+  const occurrences = options.occurrences || (options.subId
+    ? [{ subId: options.subId, ruleId: options.ruleId }]
+    : []);
+  for (const occurrence of occurrences) {
+    if (occurrence.subId) {
+      logTargets.set(JSON.stringify([occurrence.subId, occurrence.ruleId]), occurrence);
+    }
+  }
 
   for (const r of results) {
     channelResults[r.channel] = r.success;
@@ -120,25 +155,31 @@ export async function dispatch(payload, config, options = {}) {
     }
 
     // 写通知日志（带 env 时并发落库）
-    if (options.env && options.subId) {
-      logWrites.push(
-        writeLog(options.env, {
-          subId: options.subId,
-          ruleId: options.ruleId || null,
-          channel: r.channel,
-          status: r.success ? 'success' : 'failed',
-          title: payload.title,
-          content: payload.content,
-          error: r.error,
-          raw: r.raw
-        }).catch((err) => {
-          console.warn(`${prefix} 写通知日志失败:`, err);
-        })
-      );
+    if (options.env) {
+      for (const target of logTargets.values()) {
+        logWrites.push(
+          writeLog(options.env, {
+            subId: target.subId,
+            ruleId: target.ruleId || null,
+            channel: r.channel,
+            status: r.success ? 'success' : 'failed',
+            title: payload.title,
+            content: payload.content,
+            error: r.error,
+            raw: r.raw
+          }).catch((err) => {
+            console.warn(`${prefix} 写通知日志失败:`, err);
+          })
+        );
+      }
     }
   }
   if (logWrites.length > 0) {
     await Promise.allSettled(logWrites);
+  }
+  if (receiptErrors.length > 0) {
+    const message = receiptErrors.map((err) => err && err.message ? err.message : String(err)).join('; ');
+    throw new Error(`delivery receipt persistence failed: ${redactSecrets(message, config)}`);
   }
 
   return {

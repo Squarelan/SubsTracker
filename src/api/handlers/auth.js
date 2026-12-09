@@ -5,7 +5,7 @@ import {
   hashPassword,
   verifyPassword
 } from '../../core/auth.js';
-import { getConfig, setConfig } from '../../data/config.js';
+import { getConfig, updateConfig } from '../../data/config.js';
 import { getCookieValue, parseJsonObject } from '../utils.js';
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -78,27 +78,36 @@ async function handleLogin(request, env) {
   }
 
   if (userOk && passOk) {
-    // 明文密码自动迁移为哈希，不影响本次登录
+    let migratedHash;
     if (needsMigration) {
       try {
-        const hashed = await hashPassword(password);
-        await setConfig(env, { ...config, ADMIN_PASSWORD: hashed });
+        migratedHash = await hashPassword(password);
+        await updateConfig(env, current => {
+          if (current.ADMIN_USERNAME !== config.ADMIN_USERNAME || current.ADMIN_PASSWORD !== storedPassword) return current;
+          return { ...current, ADMIN_PASSWORD: migratedHash };
+        });
       } catch (err) {
-        console.error('[auth] 密码哈希迁移失败（登录仍继续）:', err);
+        console.error('[auth] 密码哈希迁移失败:', err);
       }
     }
-    await clearAttempts(env, ip);
-    const token = await generateJWT(username, config.JWT_SECRET);
-
-    return new Response(
-      JSON.stringify({ success: true }),
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Set-Cookie': buildAuthCookie(token)
+    // 哈希计算期间可能发生改密码；只针对仍有效的凭据签发当前密钥的 Cookie。
+    const latest = await getConfig(env);
+    const stillValid = latest.ADMIN_PASSWORD === storedPassword || latest.ADMIN_PASSWORD === migratedHash ||
+      (typeof latest.ADMIN_PASSWORD === 'string' && latest.ADMIN_PASSWORD.startsWith('pbkdf2$') &&
+        await verifyPassword(password, latest.ADMIN_PASSWORD));
+    if (latest.ADMIN_USERNAME === username && stillValid) {
+      await clearAttempts(env, ip);
+      const token = await generateJWT(username, latest.JWT_SECRET);
+      return new Response(
+        JSON.stringify({ success: true }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'Set-Cookie': buildAuthCookie(token)
+          }
         }
-      }
-    );
+      );
+    }
   }
 
   const attempts = await recordFailedAttempt(env, ip);

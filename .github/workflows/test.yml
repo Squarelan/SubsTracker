@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: [main, master, 'refactor/**']
+    branches: [main, master, 'refactor/**', 'fix/**']
   pull_request:
     branches: [main, master]
 
@@ -27,3 +27,6 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Check deployment setup
+        run: npm run test:node

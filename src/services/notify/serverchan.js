@@ -2,7 +2,7 @@
 /**
  * Server酱通知渠道（兼容 Server酱 Max / Server酱 3 / Server酱 Turbo）
  */
-import { ok, fail, errorMessage } from './channel.js';
+import { ok, fail, errorMessage, fetchWithTimeout } from './channel.js';
 
 const SCX_SENDKEY_RE = /^scx-([1-9][0-9]{0,19})-(.+)$/;
 const SCTP_SENDKEY_RE = /^sctp(\d+)t/;
@@ -90,13 +90,34 @@ export const serverChanChannel = {
       desp: `## ${payload.title || '订阅提醒'}\n\n${payload.content || ''}`
     });
 
+    // 同一个 deadline 覆盖连接与响应正文；即使正文流不响应 abort，
+    // Promise.race 也能让调度器返回失败，而不是一直等待 json()。
+    const controller = new AbortController();
+    let timeout;
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => {
+        const error = new Error('Server酱请求超时（10秒）');
+        controller.abort(error);
+        reject(error);
+      }, 10_000);
+    });
     try {
-      const r = await fetch(resolved.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: body.toString()
-      });
-      const result = await r.json().catch(() => ({}));
+      const { r, result } = await Promise.race([
+        (async () => {
+          const r = await fetchWithTimeout(resolved.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+            signal: controller.signal
+          });
+          const result = await r.json().catch((err) => {
+            if (controller.signal.aborted) throw err;
+            return {};
+          });
+          return { r, result };
+        })(),
+        deadline
+      ]);
       const responseCode = typeof result?.code === 'number' ? result.code : null;
       const safeMessage = redactSensitive(result?.message || '', resolved.sendkey, resolved.endpoint);
       const diagnostic = { httpStatus: r.status, code: responseCode };
@@ -112,6 +133,8 @@ export const serverChanChannel = {
         'serverchan',
         redactSensitive(errorMessage(err), resolved.sendkey, resolved.endpoint)
       );
+    } finally {
+      clearTimeout(timeout);
     }
   },
 

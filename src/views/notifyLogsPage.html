@@ -105,15 +105,15 @@
     <!-- 概览卡片 -->
     <div id="summary" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
       <div class="stat-card text-center">
-        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">总记录</div>
+        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">已加载记录</div>
         <div id="metricTotal" class="text-3xl font-bold text-gray-800 mt-1">-</div>
       </div>
       <div class="stat-card text-center">
-        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">成功</div>
+        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">已加载成功</div>
         <div id="metricSuccess" class="text-3xl font-bold text-green-600 mt-1">-</div>
       </div>
       <div class="stat-card text-center">
-        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">失败</div>
+        <div class="text-xs text-gray-500 uppercase font-medium tracking-wide">已加载失败</div>
         <div id="metricFailed" class="text-3xl font-bold text-red-600 mt-1">-</div>
       </div>
       <div class="stat-card text-center">
@@ -167,7 +167,7 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">条数上限</label>
+          <label class="block text-xs font-medium text-gray-600 mb-1">每页条数</label>
           <select id="filterLimit" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white">
             <option value="50">50</option>
             <option value="100" selected>100</option>
@@ -212,6 +212,9 @@
         </table>
       </div>
     </div>
+    <div class="mt-4 text-center">
+      <button id="loadMoreLogsBtn" type="button" class="hidden px-4 py-2 rounded-md border border-indigo-300 text-indigo-700 bg-white hover:bg-indigo-50 text-sm font-medium">加载更早记录</button>
+    </div>
   </div>
 
   <script src="/js/lib/api-client.js"></script>
@@ -228,6 +231,11 @@
     let userTz = 'UTC';
     let subNameMap = {};
     let latestLogReqId = 0;
+    let loadedLogs = [];
+    let logQueryParams = null;
+    let logCursor = null;
+    let logHasMore = false;
+    let logPageLoading = false;
 
     const CHANNEL_LABELS = {
       telegram: 'Telegram',
@@ -378,43 +386,72 @@
       }
     }
 
-    async function loadLogs() {
-      const reqId = ++latestLogReqId;
-      const subId = document.getElementById('filterSubId').value.trim();
-      const channel = document.getElementById('filterChannel').value;
-      const status = document.getElementById('filterStatus').value;
-      const sinceHours = document.getElementById('filterSince').value;
-      const limit = Number(document.getElementById('filterLimit').value) || 100;
-      const params = { limit };
-      if (subId) params.subId = subId;
-      if (channel) params.channel = channel;
-      if (status) params.status = status;
-      if (sinceHours) {
-        params.since = new Date(Date.now() - Number(sinceHours) * 3600 * 1000).toISOString();
-      }
+    function updateLoadMoreButton() {
+      const button = document.getElementById('loadMoreLogsBtn');
+      if (!button) return;
+      button.classList.toggle('hidden', !logHasMore);
+      button.disabled = logPageLoading || !logHasMore;
+      button.textContent = logPageLoading ? '加载中…' : '加载更早记录';
+    }
 
+    async function loadLogs(append = false) {
+      if (append && (logPageLoading || !logHasMore || !logCursor || !logQueryParams)) return;
+      const reqId = ++latestLogReqId;
+      if (!append) {
+        const subId = document.getElementById('filterSubId').value.trim();
+        const channel = document.getElementById('filterChannel').value;
+        const status = document.getElementById('filterStatus').value;
+        const sinceHours = document.getElementById('filterSince').value;
+        logQueryParams = { limit: Number(document.getElementById('filterLimit').value) || 100 };
+        if (subId) logQueryParams.subId = subId;
+        if (channel) logQueryParams.channel = channel;
+        if (status) logQueryParams.status = status;
+        if (sinceHours) {
+          logQueryParams.since = new Date(Date.now() - Number(sinceHours) * 3600 * 1000).toISOString();
+        }
+        loadedLogs = [];
+        logCursor = null;
+        logHasMore = false;
+      }
+      // 翻页沿用首次查询的时间边界，不能随时钟重新生成 since 使游标失效。
+      const params = append ? { ...logQueryParams, cursor: logCursor } : { ...logQueryParams };
       const tbody = document.getElementById('logsBody');
       const hintBox = document.getElementById('truncationHint');
       const hintText = document.getElementById('truncationHintText');
+      logPageLoading = true;
+      updateLoadMoreButton();
       if (hintBox) hintBox.classList.add('hidden');
-      tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">加载中…</td></tr>';
+      if (!append) tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">加载中…</td></tr>';
       try {
         const data = await ApiClient.get('/api/notification-logs', params);
         if (reqId !== latestLogReqId) return;
-        const logs = (data && data.logs) || [];
-
+        const seen = new Set(loadedLogs.map(log => log.key));
+        for (const log of (data && data.logs) || []) {
+          if (log.key && seen.has(log.key)) continue;
+          loadedLogs.push(log);
+          if (log.key) seen.add(log.key);
+        }
+        logCursor = data && typeof data.cursor === 'string' && data.cursor ? data.cursor : null;
+        logHasMore = !!(data && data.hasMore && logCursor);
+        const logs = loadedLogs;
         document.getElementById('metricTotal').textContent = logs.length;
         document.getElementById('metricSuccess').textContent = logs.filter(l => l.status === 'success').length;
         document.getElementById('metricFailed').textContent = logs.filter(l => l.status === 'failed').length;
         document.getElementById('metricLatest').textContent = logs.length ? fmtTime(logs[0].timestamp) : '-';
 
-        if (hintBox && hintText && logs.length >= limit) {
-          hintText.textContent = '已达到当前条数上限（' + limit + ' 条），可能还有更早的记录；可调大「条数上限」或缩小筛选范围。';
+        const hints = [];
+        if (data && data.indexComplete === false) hints.push('历史索引尚未完成，当前结果可能不完整；请完成迁移回填后刷新。');
+        else if (data && data.truncated) hints.push('本次扫描已达到查询预算，可继续加载或缩小筛选范围。');
+        if (logHasMore) hints.push('已加载 ' + logs.length + ' 条记录，仍可继续加载更早记录。');
+        if (hintBox && hintText && hints.length) {
+          hintText.textContent = hints.join(' ');
           hintBox.classList.remove('hidden');
         }
 
         if (logs.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">没有匹配的记录</td></tr>';
+          const emptyText = logHasMore ? '本页暂无匹配记录，请继续加载更早记录。'
+            : data && data.indexComplete === false ? '历史索引尚未完成，请完成回填后刷新。' : '没有匹配的记录';
+          tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">' + emptyText + '</td></tr>';
           return;
         }
         tbody.innerHTML = logs.map(l => {
@@ -432,11 +469,23 @@
       } catch (err) {
         if (reqId !== latestLogReqId) return;
         if (err && err.status === 401) return;
+        if (append) {
+          if (hintBox && hintText) {
+            hintText.textContent = '加载更早记录失败：' + err.message + '；可重试。';
+            hintBox.classList.remove('hidden');
+          }
+          return;
+        }
         document.getElementById('metricTotal').textContent = '-';
         document.getElementById('metricSuccess').textContent = '-';
         document.getElementById('metricFailed').textContent = '-';
         document.getElementById('metricLatest').textContent = '-';
         tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-red-500">加载失败：' + escapeHtml(err.message) + '</td></tr>';
+      } finally {
+        if (reqId === latestLogReqId) {
+          logPageLoading = false;
+          updateLoadMoreButton();
+        }
       }
     }
 
@@ -456,8 +505,10 @@
     });
     ['filterSubId', 'filterChannel', 'filterStatus', 'filterSince', 'filterLimit'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.addEventListener('change', loadLogs);
+      if (el) el.addEventListener('change', () => loadLogs());
     });
+    const loadMoreLogsBtn = document.getElementById('loadMoreLogsBtn');
+    if (loadMoreLogsBtn) loadMoreLogsBtn.addEventListener('click', () => loadLogs(true));
 
     // ─── 实时时钟（与其他 admin 页一致的实现）───
     function formatTimezoneDisplay(tz) {

@@ -213,10 +213,18 @@ async function handleNotifyLogsList(request, env) {
       (url.searchParams.get('status') || undefined),
     since: url.searchParams.get('since') || undefined,
     until: url.searchParams.get('until') || undefined,
-    limit: Number(url.searchParams.get('limit') || 100)
+    limit: Number(url.searchParams.get('limit') || 100),
+    cursor: url.searchParams.get('cursor') || undefined
   };
-  const logs = await notifyLogsRepo.query(env, filter);
-  return json({ success: true, logs });
+  try {
+    const page = await notifyLogsRepo.queryPage(env, filter);
+    return json({ success: true, ...page });
+  } catch (error) {
+    if (error instanceof notifyLogsRepo.InvalidNotificationLogCursorError) {
+      return json({ success: false, message: error.message }, 400);
+    }
+    throw error;
+  }
 }
 
 /**

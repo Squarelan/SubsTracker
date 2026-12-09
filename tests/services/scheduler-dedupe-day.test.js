@@ -74,7 +74,7 @@ describe('日级去重与成功后占位', () => {
     expect(second.sentCount).toBe(0);
   });
 
-  it('发送全失败时不写 dedupe，同小时可重试', async () => {
+  it('发送全失败不写成功 dedupe，退避后在下个小时重试持久化任务', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-01T08:00:00Z'));
     await env.SUBSCRIPTIONS_KV.put(
@@ -124,10 +124,17 @@ describe('日级去重与成功后占位', () => {
 
     const first = await checkExpiringSubscriptions(env);
     expect(first.sentCount).toBe(0);
+    expect(await env.SUBSCRIPTIONS_KV.get('notify_dedupe:fail-1:r7:20260601')).toBeNull();
 
+    const immediate = await checkExpiringSubscriptions(env);
+    expect(immediate.sentCount).toBe(0);
+    expect(calls).toBe(1);
+
+    vi.setSystemTime(new Date('2026-06-01T09:00:00Z'));
     const second = await checkExpiringSubscriptions(env);
-    expect(second.dedupedCount).toBe(0);
-    expect(second.sentCount).toBeGreaterThanOrEqual(1);
+    expect(second.sentCount).toBe(1);
+    expect(calls).toBe(2);
+    expect(await env.SUBSCRIPTIONS_KV.get('notify_dedupe:fail-1:r7:20260601')).toBe('1');
   });
 
   it('after_expiry：成功后写 lastFire，间隔内不再匹配发送', async () => {

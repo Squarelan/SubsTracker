@@ -28,6 +28,7 @@ jobs:
         run: |
           npm run lint
           npm test
+          npm run test:node
 
       - name: Deploy to Cloudflare Workers
         run: npm run deploy:safe

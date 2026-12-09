@@ -1,27 +1,72 @@
 name = "subscription-manager-new"
+account_id = "1ccf17b5c4731fa7b39e63cad135d0f0"
 main = "src/index.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
+keep_vars = true
 
 [env.production]
-name = "subscription-manager"
+name = "subscription-manager-new"
 
 [env.staging]
-name = "subscription-manager-staging"
+name = "subscription-manager-new-staging"
 
-# KV 命名空间配置（默认模板不预设固定 ID，运行 npm run setup 自动生成）
-
-# 静态资源：托管 public/ 目录下的 JS/CSS/HTML 给浏览器
-# 使用方式：浏览器访问 /js/lib/api-client.js 等同于 public/js/lib/api-client.js
-# 不命中静态资源的请求由 Worker fetch handler 处理（默认行为）
 [assets]
 directory = "./public"
 binding = "ASSETS"
 
-# 定时任务配置 - 每小时检查一次（UTC）
-[triggers]
-crons = ["0 * * * *"]
+# KV 命名空间配置（自动生成）
+[[kv_namespaces]]
+binding = "SUBSCRIPTIONS_KV"
+id = "c838ec2eb79f46e8978a97fbf7939f2b"
+preview_id = "20f7b2f94ff7421e986c8ee5c5695b69"
 
-# 环境变量（可选，也可以在 Cloudflare Dashboard 中设置）
+# 验收期间旧版负责自动通知；确认切换后再开启新版 Cron。
+[triggers]
+crons = []
+
 [vars]
 ENVIRONMENT = "production"
+REQUIRE_COORDINATORS = "true"
+SCHEDULER_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "CONFIG_COORDINATOR"
+class_name = "ConfigCoordinator"
+
+[[durable_objects.bindings]]
+name = "DELIVERY_COORDINATOR"
+class_name = "DeliveryCoordinator"
+
+[[migrations]]
+tag = "coordinators-v1"
+new_sqlite_classes = ["ConfigCoordinator", "DeliveryCoordinator"]
+
+[[routes]]
+pattern = "sub.sqdevs.de"
+zone_id = "733c6a5f65f741bfc20cae1375a7f531"
+custom_domain = true
+
+# 暂时保留新版原域名，验收后再处理旧入口。
+[[routes]]
+pattern = "sub.devs.cc.cd"
+zone_id = "09d094d9f868d63e460f43005f61c0bc"
+custom_domain = true
+
+[env.production.vars]
+ENVIRONMENT = "production"
+REQUIRE_COORDINATORS = "true"
+SCHEDULER_ENABLED = "false"
+
+[[env.production.kv_namespaces]]
+binding = "SUBSCRIPTIONS_KV"
+id = "c838ec2eb79f46e8978a97fbf7939f2b"
+preview_id = "20f7b2f94ff7421e986c8ee5c5695b69"
+
+[[env.production.durable_objects.bindings]]
+name = "CONFIG_COORDINATOR"
+class_name = "ConfigCoordinator"
+
+[[env.production.durable_objects.bindings]]
+name = "DELIVERY_COORDINATOR"
+class_name = "DeliveryCoordinator"

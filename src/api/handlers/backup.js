@@ -10,7 +10,7 @@
  * - JWT_SECRET 永不导出、导入时也不覆盖（避免会话被意外作废；换环境请重新登录）
  * - 订阅 + reminder_rules 一并导出，保证多规则提醒可无损迁移
  */
-import { DEFAULT_CONFIG, getConfig, setConfig } from '../../data/config.js';
+import { DEFAULT_CONFIG, getConfig, updateConfig } from '../../data/config.js';
 import { isValidTimezone } from '../../core/time.js';
 import { sanitizeNotificationHours } from '../utils.js';
 import * as subRepo from '../../data/subscriptions.repo.js';
@@ -262,7 +262,8 @@ function mergeConfig(current, incoming, includeSecrets) {
     }
   }
 
-  // 始终保留现有会话密钥与管理员密码
+  // 恢复业务配置不能替换管理员身份或使已作废的会话重新有效。
+  next.ADMIN_USERNAME = current.ADMIN_USERNAME;
   next.JWT_SECRET = current.JWT_SECRET;
   next.ADMIN_PASSWORD = current.ADMIN_PASSWORD;
   return next;
@@ -377,11 +378,9 @@ export async function handleImportBackup(request, env) {
       }
     }
 
-    // 配置放最后
-    const currentConfig = await getConfig(env);
+    // 配置放最后，在最新版本上原子合并；恢复不能撤销并发的密码轮换。
     if (backup.config && typeof backup.config === 'object') {
-      const merged = mergeConfig(currentConfig, backup.config, includeSecrets);
-      await setConfig(env, merged);
+      await updateConfig(env, current => mergeConfig(current, backup.config, includeSecrets));
     }
 
     return json({

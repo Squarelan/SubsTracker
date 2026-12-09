@@ -11,9 +11,9 @@
  *    与 NOTIFICATION_HOURS（按用户 TZ 解释）比对，语义清晰。
  * 2. 多提醒规则：从 reminders.repo 加载每个订阅的规则数组，逐条调
  *    reminder-engine.shouldFire 判断（不再单点 reminderUnit/reminderValue）。
- * 3. 去重粒度细化：dedup key 改为 (subId × ruleId × ymdh-local)，避免一条订阅
- *    多规则相互打架。
- * 4. 结构化日志：每次执行写一条 sched_log；每条通知发送（成功/失败）写 notify_log。
+ * 3. 持久化交付：用 (subId × ruleId × expiry cycle × trigger) 标识 occurrence，
+ *    SQLite 协调器原子保存聚合快照、成员、租约和渠道回执；只重试失败渠道。
+ * 4. 结构化日志：每次执行写一条 sched_log；聚合成员的渠道结果写 notify_log。
  *
  * 数据流：
  *   Cron tick →
@@ -23,8 +23,9 @@
  *     for each (sub, rule):
  *       - daysDiff/hoursDiff 用 getDaysBetween（按用户 TZ）算
  *       - 自动续订（针对 sub 整体，仅算一次）
- *       - shouldFire? → dedupe → dispatch.send → notify_log
- *     → sched_log
+ *       - shouldFire? → 原子 enqueue 聚合 occurrence
+ *     pending jobs → 验证仍有效 → claim → dispatch 待处理渠道 → 持久化 receipt
+ *     → sched_log（部分成功状态为 partial）
  *
  */
 
@@ -33,6 +34,7 @@ import { trimPaymentHistory } from '../data/subscriptions.js';
 import * as subRepo from '../data/subscriptions.repo.js';
 import * as remindersRepo from '../data/reminders.repo.js';
 import * as schedulerLogsRepo from '../data/scheduler-logs.repo.js';
+import { createDeliveryJobsRepository, buildOccurrenceId, ruleFingerprint } from '../data/delivery-jobs.repo.js';
 import {
   MS_PER_HOUR,
   getNowInTimezone,
@@ -43,7 +45,7 @@ import {
   getTimestampForTimezoneParts
 } from '../core/time.js';
 import { formatNotificationContent } from './notify/reminder.js';
-import { dispatch } from './notify/dispatch.js';
+import { dispatch, ALL_CHANNELS } from './notify/dispatch.js';
 import { shouldFire } from './notify/reminder-engine.js';
 import { lunarCalendar, lunarBiz } from '../core/lunar.js';
 
@@ -51,8 +53,22 @@ const DEDUPE_TTL_SEC = 60 * 60 * 48; // 48h
 const LAST_FIRE_TTL_SEC = 60 * 60 * 24 * 60; // 60 天
 const VALID_PERIOD_UNITS = new Set(['day', 'month', 'year']);
 
+// Capture only the fields consumed by the existing notification formatter,
+// not credentials/configuration or unrelated payment history.
+function notificationSnapshot(sub, rule, daysDiff, hoursDiff) {
+  const fields = ['id', 'name', 'expiryDate', 'customType', 'category', 'periodValue',
+    'periodUnit', 'amount', 'currency', 'useLunar', 'autoRenew', 'notes'];
+  return {
+    ...Object.fromEntries(fields.map((field) => [field, sub[field]])),
+    daysRemaining: daysDiff,
+    hoursRemaining: Math.round(hoursDiff),
+    matchedReminderRule: rule
+  };
+}
+
 /**
- * 日级规则（before_expiry/days、on_expiry）按本地日期去重；小时级与 after_expiry 按本地小时。
+ * 仅供旧 KV 观测字段使用：日规则按本地日期、小时规则按本地小时。
+ * 真正的交付去重由带 expiry cycle 的持久化 occurrence membership 负责。
  * @param {import('../data/reminders.repo.js').ReminderRule} rule
  * @param {{ year: number, month: number, day: number, hourString: string }} nowParts
  */
@@ -62,15 +78,6 @@ function buildDedupeBucket(rule, nowParts) {
     rule.type === 'on_expiry' ||
     (rule.type === 'before_expiry' && rule.unit !== 'hours');
   return isDayRule ? ymd : `${ymd}${nowParts.hourString}`;
-}
-
-/**
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
- * @param {string} subId
- * @param {string} ruleId
- */
-async function readLastFireAt(env, subId, ruleId) {
-  return env.SUBSCRIPTIONS_KV.get(`notify_lastfire:${subId}:${ruleId}`);
 }
 
 /**
@@ -94,6 +101,7 @@ async function writeLastFireAt(env, subId, ruleId, iso) {
 export async function checkExpiringSubscriptions(env) {
   const startedAtIso = new Date().toISOString();
   try {
+    const deliveryJobs = createDeliveryJobsRepository(env);
     const config = await getConfig(env);
     const timezone = config.TIMEZONE || 'UTC';
     const now = getNowInTimezone(timezone);
@@ -163,9 +171,68 @@ export async function checkExpiringSubscriptions(env) {
       console.log(`[定时任务] 已自动续订 ${updatedSubsToSave.length} 个订阅`);
     }
 
-    // 不在通知时段 → 跳过规则与去重 KV 读取，写日志后直接返回
+    const nowMs = now.utc.getTime();
+    const enabledChannels = Array.isArray(config.ENABLED_NOTIFIERS)
+      ? [...new Set(config.ENABLED_NOTIFIERS)].filter((name) => Object.hasOwn(ALL_CHANNELS, name))
+      : [];
+    const subscriptionsById = new Map(activeEvaluated.map(({ sub }) => [sub.id, sub]));
+    const rulesCache = new Map();
+    const loadRules = (sub) => {
+      if (!rulesCache.has(sub.id)) {
+        rulesCache.set(sub.id, (async () => {
+          const rawRules = await remindersRepo.listForSubscriptionRaw(env, sub.id);
+          if (rawRules !== null) return rawRules;
+          const legacy = remindersRepo.legacyFieldToRule(sub);
+          legacy.id = `legacy:${sub.id}`;
+          return [legacy];
+        })());
+      }
+      return rulesCache.get(sub.id);
+    };
+    const occurrenceStopReason = async (occurrence) => {
+      const sub = subscriptionsById.get(occurrence.subId);
+      if (!sub) return 'subscription_disabled_or_removed';
+      if (new Date(sub.expiryDate).toISOString() !== occurrence.expiryCycle) return 'expiry_cycle_changed';
+      const rule = (await loadRules(sub)).find((item) => item.id === occurrence.ruleId);
+      if (!rule || rule.isEnabled === false) return 'rule_disabled_or_removed';
+      if (rule.type === 'after_expiry' && rule.repeatUntil === 'acknowledged' && rule.acknowledgedAt) {
+        return 'rule_acknowledged';
+      }
+      if (ruleFingerprint(rule) !== occurrence.ruleFingerprint) return 'rule_changed';
+      return null;
+    };
+    const evaluateMembership = async (job) => {
+      const active = [];
+      const droppedReasons = {};
+      for (const occurrence of job.occurrences) {
+        const reason = await occurrenceStopReason(occurrence);
+        if (reason) droppedReasons[occurrence.id] = reason;
+        else active.push(occurrence);
+      }
+      return { active, droppedReasons };
+    };
+
+    // 重试不依赖 shouldFire 的原始精确小时/日期。先加载持久化任务，
+    // 即使当前不在发送时段，也要停止已续订、禁用、删除或确认的旧快照。
+    const pending = await deliveryJobs.pending(nowMs);
+    const validPending = [];
+    const jobSummaries = [];
+    for (const job of pending) {
+      const membership = await evaluateMembership(job);
+      const reason = membership.active.length === 0
+        ? Object.values(membership.droppedReasons)[0] || 'stale_occurrence'
+        : job.pendingChannels.length > 0 && !job.pendingChannels.some((channel) => enabledChannels.includes(channel))
+          ? 'channels_disabled' : null;
+      if (reason) {
+        const cancelled = await deliveryJobs.cancel(job.id, reason, nowMs);
+        jobSummaries.push({ id: job.id, status: cancelled.status, reason });
+      } else {
+        validPending.push(job);
+      }
+    }
+    const sendResult = { attempted: 0, successCount: 0, failedCount: 0 };
     if (!inWindow) {
-      const entry = await schedulerLogsRepo.writeLog(env, {
+      return await schedulerLogsRepo.writeLog(env, {
         startedAt: startedAtIso,
         finishedAt: new Date().toISOString(),
         timezone,
@@ -176,152 +243,187 @@ export async function checkExpiringSubscriptions(env) {
         matchedCount: 0,
         dedupedCount: 0,
         sentCount: 0,
+        sendResult,
         autoRenewedCount,
         status: 'skipped',
-        reason: `当前${timezone} ${now.hourString}点不在允许发送的小时 [${normalizedHours.join(',') || '未限制=每小时'}] 内（正常跳过，不会发通知）`
+        reason: `当前${timezone} ${now.hourString}点不在允许发送的小时 [${normalizedHours.join(',') || '未限制=每小时'}] 内（正常跳过，不会发通知）`,
+        extra: { jobs: jobSummaries }
       });
-      return entry;
     }
 
-    // 并行加载所有活跃订阅的提醒规则；显式保存为空数组 [] 时保持静音，仅当 key 缺失时回退 legacy 规则
-    const rulesList = await Promise.all(
-      activeEvaluated.map(async ({ sub }) => {
-        const rawRules = await remindersRepo.listForSubscriptionRaw(env, sub.id);
-        if (rawRules !== null) return rawRules;
-        const legacy = remindersRepo.legacyFieldToRule(sub);
-        legacy.id = `legacy:${sub.id}`;
-        return [legacy];
-      })
-    );
-
-    /** @type {Array<{ sub: any, rule: any, daysDiff: number, hoursDiff: number }>} */
+    // 显式 [] 保持静音，只有缺失的规则 key 才回退 legacy。
+    const rulesList = await Promise.all(activeEvaluated.map(({ sub }) => loadRules(sub)));
     const candidates = [];
-
     for (let i = 0; i < activeEvaluated.length; i++) {
       const { sub: subscription, daysDiff, hoursDiff } = activeEvaluated[i];
-      const rules = rulesList[i];
-      for (const rule of rules) {
-        // repeatUntil='acknowledged' 且已确认 → 永久跳过（不再触发过期提醒）
-        if (rule.type === 'after_expiry' &&
-            rule.repeatUntil === 'acknowledged' &&
-            rule.acknowledgedAt) {
+      const expiryCycle = new Date(subscription.expiryDate).toISOString();
+      for (const rule of rulesList[i]) {
+        if (rule.type === 'after_expiry' && rule.repeatUntil === 'acknowledged' && rule.acknowledgedAt) continue;
+        // 由持久化 occurrence 历史控制 after_expiry 的触发间隔，
+        // 不依赖可能过时的 KV lastFire，也不会为每小时的失败另建任务。
+        const lastFireAtIso = rule.type === 'after_expiry' && daysDiff < 0
+          ? (await deliveryJobs.lastFire(subscription.id, rule.id, expiryCycle)) || undefined
+          : undefined;
+        if (!shouldFire(rule, { daysDiff, hoursDiff, nowIso: now.utc.toISOString(), lastFireAtIso }).fire) continue;
+        matchedCount++;
+        if (rule.type === 'after_expiry' && validPending.some((job) => job.occurrences.some((item) =>
+          item.subId === subscription.id && item.ruleId === rule.id && item.expiryCycle === expiryCycle
+        ))) {
+          dedupedCount++;
           continue;
         }
-        // 仅在真正已过期（daysDiff < 0）时才读 lastFireAt，减少无谓 KV 读取
-        const lastFireAtIso =
-          rule.type === 'after_expiry' && daysDiff < 0
-            ? (await readLastFireAt(env, subscription.id, rule.id)) || undefined
-            : undefined;
-        const decision = shouldFire(rule, {
-          daysDiff,
-          hoursDiff,
-          nowIso: now.utc.toISOString(),
-          lastFireAtIso
-        });
-        if (!decision.fire) continue;
-        matchedCount++;
-        candidates.push({ sub: subscription, rule, daysDiff, hoursDiff });
+        candidates.push({ sub: subscription, rule, daysDiff, hoursDiff, expiryCycle });
       }
     }
 
-    // 在时段：先并行查重（不预占），发送成功后再写 dedupe / lastFire
-    const nowParts = {
-      year: now.parts.year,
-      month: now.parts.month,
-      day: now.parts.day,
-      hourString: now.hourString
-    };
-    const checkedCandidates = await Promise.all(
-      candidates.map(async (c) => {
-        const bucket = buildDedupeBucket(c.rule, nowParts);
-        const dedupeKey = `notify_dedupe:${c.sub.id}:${c.rule.id}:${bucket}`;
-        const exists = await env.SUBSCRIPTIONS_KV.get(dedupeKey);
-        return { ...c, dedupeKey, exists: !!exists };
-      })
-    );
-
-    /** @type {Array<{ sub: any, rule: any, daysDiff: number, hoursDiff: number, dedupeKey: string }>} */
-    const ready = [];
-    for (const item of checkedCandidates) {
-      if (item.exists) {
-        dedupedCount++;
-      } else {
-        ready.push(item);
-      }
-    }
-
-    if (ready.length === 0) {
-      const entry = await schedulerLogsRepo.writeLog(env, {
-        startedAt: startedAtIso,
-        finishedAt: new Date().toISOString(),
-        timezone,
-        currentHour: now.hourString,
-        configuredHours: normalizedHours,
-        inWindow: true,
-        checkedCount: activeCount,
-        matchedCount,
-        dedupedCount,
-        sentCount: 0,
-        autoRenewedCount,
-        status: matchedCount > 0 ? 'skipped' : 'ok',
-        reason:
-          matchedCount > 0
-            ? `命中 ${matchedCount} 条规则但全部在去重窗口内（跳过 ${dedupedCount}）`
-            : '本次未命中任何提醒规则'
-      });
-      return entry;
-    }
-
-    // 排序：按剩余天数升序，更紧迫的在前
+    const nowParts = { ...now.parts, hourString: now.hourString };
+    const checked = await Promise.all(candidates.map(async (candidate) => {
+      const fingerprint = ruleFingerprint(candidate.rule);
+      const trigger = candidate.rule.type === 'after_expiry'
+        ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}` : fingerprint;
+      const occurrence = {
+        subId: candidate.sub.id,
+        subName: candidate.sub.name,
+        ruleId: candidate.rule.id,
+        expiryCycle: candidate.expiryCycle,
+        trigger,
+        ruleFingerprint: fingerprint,
+        ruleType: candidate.rule.type,
+        ruleValue: candidate.rule.value,
+        daysDiff: candidate.daysDiff,
+        snapshot: notificationSnapshot(candidate.sub, candidate.rule, candidate.daysDiff, candidate.hoursDiff),
+        dedupeKey: `notify_dedupe:${candidate.sub.id}:${candidate.rule.id}:${buildDedupeBucket(candidate.rule, nowParts)}`
+      };
+      occurrence.id = await buildOccurrenceId(occurrence);
+      return { ...candidate, occurrence };
+    }));
+    const owners = await deliveryJobs.lookup(checked.map((item) => item.occurrence.id));
+    let ready = checked.filter((item) => {
+      if (owners[item.occurrence.id]) { dedupedCount++; return false; }
+      return true;
+    });
     ready.sort((a, b) => a.daysDiff - b.daysDiff);
 
-    // 一次性聚合所有订阅成一条通知（与既有渠道契约一致）
-    // notify_log 按 (subId, ruleId, channel) 维度落，仍可细粒度查询
-    const enrichedSubs = ready.map((c) => ({
-      ...c.sub,
-      daysRemaining: c.daysDiff,
-      hoursRemaining: Math.round(c.hoursDiff),
-      matchedReminderRule: c.rule
-    }));
-    const content = formatNotificationContent(enrichedSubs, config);
-    const title = '订阅到期/续费提醒';
-
-    // 给 dispatch 提供主 subId+ruleId（聚合通知用第一条做归属）
-    const primary = ready[0];
-    const dispatchResult = await dispatch(
-      { title, content },
-      config,
-      {
-        env,
-        subId: primary.sub.id,
-        ruleId: primary.rule.id,
-        logPrefix: '[定时任务]',
+    const jobsToAttempt = [...validPending];
+    // 原子 enqueue 可能与另一次 Cron 的聚合成员相交。只对未被占用的
+    // 剩余成员重新格式化，避免旧成功成员被夹带到另一条聚合通知中。
+    // 每次冲突都移除至少一个成员，因此循环有界。
+    while (ready.length && enabledChannels.length) {
+      const primary = ready[0];
+      const enrichedSubs = ready.map((candidate) => candidate.occurrence.snapshot);
+      const queued = await deliveryJobs.enqueue({
+        id: crypto.randomUUID(),
+        payload: { title: '订阅到期/续费提醒', content: formatNotificationContent(enrichedSubs, config) },
         metadata: {
-          tags: enrichedSubs.map((s) => s.name),
+          tags: enrichedSubs.map((sub) => sub.name),
           daysRemaining: primary.daysDiff,
           ruleType: primary.rule.type,
           ruleValue: primary.rule.value
-        }
+        },
+        renderConfig: { TIMEZONE: timezone, SHOW_LUNAR: config.SHOW_LUNAR === true },
+        occurrences: ready.map((item) => item.occurrence),
+        channels: enabledChannels
+      }, nowMs);
+      if (queued.created) {
+        jobsToAttempt.push(queued.job);
+        break;
       }
-    );
-    sentCount = dispatchResult.successCount;
-
-    // 仅当全部启用渠道都成功时才写入去重与 lastFire；
-    // 部分渠道失败时不占位，让下个 tick 重试整条聚合通知，避免失败渠道永久丢失。
-    // 全失败同样不占位（保持既有"可重试"语义）。
-    if (dispatchResult.attempted > 0 && dispatchResult.successCount === dispatchResult.attempted) {
-      const firedAt = now.utc.toISOString();
-      await Promise.all(
-        ready.map(async (c) => {
-          await env.SUBSCRIPTIONS_KV.put(c.dedupeKey, '1', { expirationTtl: DEDUPE_TTL_SEC });
-          if (c.rule.type === 'after_expiry') {
-            await writeLastFireAt(env, c.sub.id, c.rule.id, firedAt);
-          }
-        })
-      );
+      const conflicts = new Set(queued.conflicts);
+      const remaining = ready.filter((item) => !conflicts.has(item.occurrence.id));
+      if (remaining.length === ready.length) throw new Error('DELIVERY_COORDINATOR returned an invalid enqueue conflict');
+      dedupedCount += ready.length - remaining.length;
+      ready = remaining;
     }
 
-    const entry = await schedulerLogsRepo.writeLog(env, {
+    const channelResults = {};
+    const attemptedOccurrences = [];
+    let hasPartialDelivery = false;
+    for (const job of jobsToAttempt) {
+      let leased = await deliveryJobs.claim(job.id, Date.now(), enabledChannels);
+      if (!leased) continue;
+      const membership = await evaluateMembership(leased);
+      if (membership.active.length === 0) {
+        const cancelled = await deliveryJobs.cancel(leased.id, 'stale_occurrence', Date.now());
+        jobSummaries.push({ id: cancelled.id, status: cancelled.status, reason: cancelled.reason });
+        continue;
+      }
+      if (membership.active.length < leased.occurrences.length) {
+        const renderConfig = leased.renderConfig || config;
+        const snapshots = await Promise.all(membership.active.map(async (occurrence) => {
+          if (occurrence.snapshot) return occurrence.snapshot;
+          // Old jobs without snapshots can still recover valid siblings using
+          // their original trigger time/diffs and the validated current rule.
+          const sub = subscriptionsById.get(occurrence.subId);
+          const rule = (await loadRules(sub)).find((item) => item.id === occurrence.ruleId);
+          const originalTime = new Date(leased.createdAt);
+          return notificationSnapshot(sub, rule,
+            occurrence.daysDiff ?? getDaysBetween(originalTime, new Date(sub.expiryDate), renderConfig.TIMEZONE),
+            (new Date(sub.expiryDate).getTime() - leased.createdAt) / MS_PER_HOUR);
+        }));
+        const primary = membership.active[0];
+        const rebased = await deliveryJobs.rebase(leased.id, leased.leaseToken, {
+          activeOccurrenceIds: membership.active.map((occurrence) => occurrence.id),
+          droppedReasons: membership.droppedReasons,
+          payload: { title: leased.payload.title, content: formatNotificationContent(snapshots, renderConfig) },
+          metadata: {
+            ...leased.metadata,
+            tags: snapshots.map((snapshot) => snapshot.name),
+            daysRemaining: primary.daysDiff,
+            ruleType: primary.ruleType,
+            ruleValue: primary.ruleValue
+          }
+        }, Date.now());
+        if (!rebased.accepted) throw new Error('Delivery lease lost before aggregate rebase');
+        leased = rebased.job;
+      }
+      const primary = leased.occurrences[0];
+      const result = await dispatch(leased.payload, config, {
+        env,
+        subId: primary.subId,
+        ruleId: primary.ruleId,
+        occurrences: leased.occurrences,
+        channels: leased.pendingChannels,
+        metadata: leased.metadata,
+        logPrefix: '[定时任务]',
+        onResult: async (channelResult) => {
+          const receipt = await deliveryJobs.receipt(leased.id, leased.leaseToken, channelResult, Date.now());
+          if (!receipt.accepted) throw new Error('Delivery lease lost before channel receipt');
+        }
+      });
+      sendResult.attempted += result.attempted;
+      sendResult.successCount += result.successCount;
+      sendResult.failedCount += result.failedCount;
+      Object.assign(channelResults, result.channelResults);
+      attemptedOccurrences.push(...leased.occurrences);
+      const finished = await deliveryJobs.finish(leased.id, leased.leaseToken, Date.now());
+      if (!finished.accepted) throw new Error('Delivery lease lost before completion');
+      const saved = finished.job;
+      hasPartialDelivery ||= saved.pendingChannels.length > 0 &&
+        Object.values(saved.receipts).some((receipt) => receipt.status === 'success');
+      jobSummaries.push({
+        id: saved.id, status: saved.status, attempts: saved.attempts,
+        pendingChannels: saved.pendingChannels, nextAttemptAt: saved.nextAttemptAt,
+        expiresAt: saved.expiresAt, reason: saved.reason
+      });
+      // Legacy observability keys remain compatible, but are not production
+      // locks/deduplication authority. Receipts were durably committed first.
+      if (saved.status === 'completed') {
+        await Promise.all(saved.occurrences.map(async (occurrence) => {
+          if (occurrence.dedupeKey) {
+            await env.SUBSCRIPTIONS_KV.put(occurrence.dedupeKey, '1', { expirationTtl: DEDUPE_TTL_SEC });
+          }
+          if (occurrence.ruleType === 'after_expiry') {
+            await writeLastFireAt(env, occurrence.subId, occurrence.ruleId, new Date(saved.createdAt).toISOString());
+          }
+        })).catch((error) => console.warn('[定时任务] 写兼容去重状态失败:', error));
+      }
+    }
+    sentCount = sendResult.successCount;
+    const status = sendResult.failedCount > 0
+      ? (sentCount > 0 || hasPartialDelivery ? 'partial' : 'error')
+      : sendResult.attempted > 0 ? 'ok'
+      : matchedCount > 0 || validPending.length > 0 ? 'skipped' : 'ok';
+    return await schedulerLogsRepo.writeLog(env, {
       startedAt: startedAtIso,
       finishedAt: new Date().toISOString(),
       timezone,
@@ -332,25 +434,16 @@ export async function checkExpiringSubscriptions(env) {
       matchedCount,
       dedupedCount,
       sentCount,
+      sendResult,
       autoRenewedCount,
-      status: dispatchResult.failedCount > 0 && sentCount === 0 ? 'error' : 'ok',
-      reason:
-        dispatchResult.attempted > 0
-          ? `发送到 ${dispatchResult.attempted} 个渠道，成功 ${dispatchResult.successCount} / 失败 ${dispatchResult.failedCount}`
-          : '未启用任何通知渠道',
-      extra: {
-        candidates: ready.map((c) => ({
-          subId: c.sub.id,
-          subName: c.sub.name,
-          ruleId: c.rule.id,
-          ruleType: c.rule.type,
-          ruleValue: c.rule.value,
-          daysDiff: c.daysDiff
-        })),
-        channelResults: dispatchResult.channelResults
-      }
+      status,
+      reason: sendResult.attempted > 0
+        ? `发送到 ${sendResult.attempted} 个渠道，成功 ${sendResult.successCount} / 失败 ${sendResult.failedCount}`
+        : enabledChannels.length === 0 ? '未启用任何通知渠道'
+        : matchedCount > 0 || validPending.length > 0 ? '已持久化的提醒正在去重、租约或退避窗口内'
+        : '本次未命中任何提醒规则',
+      extra: { candidates: attemptedOccurrences, channelResults, jobs: jobSummaries }
     });
-    return entry;
   } catch (error) {
     console.error('[定时任务] 执行失败:', error);
     try {
@@ -365,6 +458,7 @@ export async function checkExpiringSubscriptions(env) {
         matchedCount: 0,
         dedupedCount: 0,
         sentCount: 0,
+        sendResult: { attempted: 0, successCount: 0, failedCount: 0 },
         autoRenewedCount: 0,
         status: 'error',
         reason: '执行异常: ' + (error && error.message ? error.message : String(error))

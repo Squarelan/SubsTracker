@@ -289,12 +289,11 @@
 
     // 配置时区（由 loadDashboardData 从后端填入），优先于浏览器本地时区显示
     let configTimezone = '';
+    let systemTimeTimer = null;
 
     // 前端统一时区显示（优先配置时区，回退浏览器本地时区）
     async function showSystemTime() {
       try {
-        const localTimezone = configTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-
         function formatTimezoneDisplay(tz) {
           try {
             const now = new Date();
@@ -339,6 +338,8 @@
         }
 
         function update() {
+          // 配置异步加载 / 刷新后，每次 tick 都读取最新时区，不能捕获初始值。
+          const localTimezone = configTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
           const now = new Date();
           const timeStr = now.toLocaleString('zh-CN', {
             timeZone: localTimezone,
@@ -357,10 +358,35 @@
         }
 
         update();
-        setInterval(update, 1000);
+        if (systemTimeTimer === null) systemTimeTimer = setInterval(update, 1000);
       } catch (e) {
         console.error(e);
       }
+    }
+
+    function schedulerBadge(item, compact = false) {
+      const result = item.sendResult || {};
+      const successes = Number(result.successCount) || 0;
+      const failures = Number(result.failedCount) || 0;
+      const hasChannelCounts = Number(result.attempted) > 0 || successes > 0 || failures > 0;
+      // 有渠道统计时以成功渠道数为准，不能把 legacy sentCount 的尝试数当成成功数。
+      const isSent = hasChannelCounts ? successes > 0 : item.sent === true || Number(item.sentCount) > 0;
+      let color;
+      let label;
+      if (item.status === 'error') {
+        color = 'red'; label = compact ? '失败' : '发送失败';
+      } else if (item.status === 'partial' || (isSent && failures > 0)) {
+        color = 'yellow'; label = compact ? '部分失败' : '部分渠道发送失败';
+      } else if (failures > 0) {
+        color = 'red'; label = compact ? '失败' : '发送失败';
+      } else if (isSent) {
+        color = 'green'; label = compact ? '已发送' : '本次有发送';
+      } else if (item.status === 'skipped') {
+        color = 'yellow'; label = compact ? '已跳过' : '本次跳过';
+      } else {
+        color = compact ? 'gray' : 'yellow'; label = compact ? '未发送' : '本次未发送';
+      }
+      return '<span class="px-2 ' + (compact ? 'py-0.5' : 'py-1') + ' rounded text-xs font-medium bg-' + color + '-100 text-' + color + '-700">' + label + '</span>';
     }
 
     async function loadDashboardData(){
@@ -372,6 +398,7 @@
         const data = d.data;
         // 缓存配置时区，供 showSystemTime 使用（优先于浏览器本地时区）
         if (data.timezone) configTimezone = data.timezone;
+        showSystemTime();
         const displayTz = data.timezone || undefined;
 
         const schedulerStatusEl = document.getElementById('schedulerStatus');
@@ -387,14 +414,7 @@
             const configuredHours = Array.isArray(status.configuredHours) && status.configuredHours.length > 0
               ? status.configuredHours.join(', ')
               : '全部时段';
-            const isSent = status.sent === true || Number(status.sentCount) > 0;
-            const sentBadge = isSent
-              ? '<span class="px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-700">本次有发送</span>'
-              : status.status === 'error'
-                ? '<span class="px-2 py-1 rounded text-xs font-medium bg-red-100 text-red-700">发送失败</span>'
-                : status.status === 'skipped'
-                  ? '<span class="px-2 py-1 rounded text-xs font-medium bg-yellow-100 text-yellow-700">本次跳过</span>'
-                  : '<span class="px-2 py-1 rounded text-xs font-medium bg-yellow-100 text-yellow-700">本次未发送</span>';
+            const sentBadge = schedulerBadge(status);
 
             schedulerStatusEl.innerHTML = `
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
@@ -433,14 +453,7 @@
             schedulerHistoryEl.innerHTML = schedulerHistory.slice(0, 10).map(item => {
               const itemTz = item.timezone || displayTz;
               const when = formatDateTime(item.lastRunAt || item.startedAt || item.finishedAt, itemTz);
-              const isSent = item.sent === true || Number(item.sentCount) > 0;
-              const statusHtml = isSent
-                ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">已发送</span>'
-                : item.status === 'error'
-                  ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">失败</span>'
-                  : item.status === 'skipped'
-                    ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-700">已跳过</span>'
-                    : '<span class="px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">未发送</span>';
+              const statusHtml = schedulerBadge(item, true);
               const reason = escapeHtml(item.reason || '-');
               return `<div class="py-2 border-b border-gray-100 last:border-b-0 text-sm"><div class="flex items-center flex-wrap gap-2 font-medium text-gray-800"><span>${escapeHtml(when)}</span>${statusHtml}</div><div class="text-xs text-gray-500 mt-1">${reason}</div></div>`;
             }).join('');

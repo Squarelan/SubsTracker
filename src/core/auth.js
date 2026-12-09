@@ -135,33 +135,41 @@ function fromB64(b64) {
   return arr;
 }
 
-async function hashPassword(password, salt) {
-  const saltBytes = salt ? fromB64(salt) : crypto.getRandomValues(new Uint8Array(16));
+async function derivePassword(password, salt, iterations) {
   const keyMaterial = await crypto.subtle.importKey(
     'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']
   );
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-    keyMaterial, 256
-  );
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, keyMaterial, 256
+  ));
+}
+
+async function hashPassword(password, salt) {
+  const saltBytes = salt ? fromB64(salt) : crypto.getRandomValues(new Uint8Array(16));
+  const bits = await derivePassword(password, saltBytes, PBKDF2_ITERATIONS);
   return `pbkdf2$${PBKDF2_ITERATIONS}$${toB64(saltBytes)}$${toB64(bits)}`;
 }
 
 async function verifyPassword(password, stored) {
-  if (typeof stored !== 'string' || !stored) return false;
-  if (!stored.startsWith('pbkdf2$')) return false; // 明文由调用方处理
+  if (typeof password !== 'string' || typeof stored !== 'string' || stored.length > 128) return false;
   const parts = stored.split('$');
-  if (parts.length !== 4) return false;
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2' || !/^[1-9]\d{0,5}$/.test(parts[1])) return false;
   const iterations = Number(parts[1]);
-  const salt = parts[2];
-  const expected = parts[3];
-  const recomputed = await hashPassword(password, salt);
-  // 恒定时间比较，避免时序侧信道
-  const a = recomputed.split('$')[3];
-  if (a.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ expected.charCodeAt(i);
-  return diff === 0;
+  // 工作因子上限保持当前平台默认值；损坏记录不能触发无界计算。
+  if (!Number.isInteger(iterations) || iterations > PBKDF2_ITERATIONS) return false;
+  try {
+    const salt = fromB64(parts[2]);
+    const expected = fromB64(parts[3]);
+    if (salt.length !== 16 || expected.length !== 32 ||
+        toB64(salt) !== parts[2] || toB64(expected) !== parts[3]) return false;
+    const actual = await derivePassword(password, salt, iterations);
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= actual[i] ^ expected[i];
+    return diff === 0;
+  } catch {
+    // 非法 Base64、参数或不可用的记录均作为校验失败处理。
+    return false;
+  }
 }
 
 export { generateJWT, verifyJWT, constantTimeEqual, hashPassword, verifyPassword };

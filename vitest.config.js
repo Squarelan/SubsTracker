@@ -21,7 +21,12 @@ export default defineWorkersConfig({
         miniflare: {
           compatibilityDate: '2024-09-23',
           compatibilityFlags: ['nodejs_compat'],
-          kvNamespaces: ['SUBSCRIPTIONS_KV']
+          kvNamespaces: ['SUBSCRIPTIONS_KV'],
+          bindings: { REQUIRE_COORDINATORS: 'true', SCHEDULER_ENABLED: 'true' },
+          durableObjects: {
+            CONFIG_COORDINATOR: { className: 'ConfigCoordinator', useSQLite: true },
+            DELIVERY_COORDINATOR: { className: 'DeliveryCoordinator', useSQLite: true }
+          }
         },
         // 让生产环境用的 .html 文本 import 在测试中也能工作
         wrangler: {

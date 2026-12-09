@@ -7,10 +7,12 @@
   "scripts": {
     "build": "echo 'No build step required for Workers runtime'",
     "setup": "node scripts/setup-kv.cjs",
-    "deploy": "npx wrangler deploy",
+    "deploy": "node scripts/deploy-safe.cjs",
     "deploy:safe": "npm run setup && npm run deploy",
     "lint": "tsc --noEmit -p jsconfig.json",
     "test": "vitest run",
+    "test:node": "node --test tests/node/*.test.cjs",
+    "verify": "npm run lint && npm test && npm run test:node",
     "test:watch": "vitest"
   },
   "dependencies": {
