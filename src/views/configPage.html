@@ -63,8 +63,27 @@
       padding-left: .9rem;
     }
     #configForm .config-section.inactive {
-      background-color: transparent;
-      opacity: .55;
+      display: none;
+    }
+    .ds-advanced-card {
+      background-color: var(--card-bg-color);
+      border: 1px solid var(--border-color);
+      border-radius: .75rem;
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+    }
+    .ds-advanced-card > summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 1.35rem;
+      font-size: 14px; font-weight: 600; color: var(--secondary-text-color);
+    }
+    .ds-advanced-card > summary::-webkit-details-marker { display: none; }
+    .ds-advanced-card > summary:hover { background-color: var(--hover-bg-color); color: var(--text-color); }
+    .ds-advanced-body {
+      padding: 1rem 1.35rem 1.25rem;
+      border-top: 1px solid var(--divider-color);
     }
     #backupSection {
       background-color: var(--card-bg-color);
@@ -176,195 +195,107 @@
         </div>
         
         <div class="border-b border-gray-200 pb-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">显示设置</h3>
-          
-          <div class="mb-6">
-            <label for="themeModeSelect" class="block text-sm font-medium text-gray-700 mb-1">主题模式</label>
-            <select id="themeModeSelect" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white sm:text-sm">
-              <option value="light">🌞 浅色模式</option>
-              <option value="dark">🌙 暗黑模式</option>
-              <option value="system">🖥️ 跟随系统</option>
-            </select>
-            <p class="mt-1 text-sm text-gray-500">选择系统的外观风格</p>
-          </div>
-          
-          <div class="mb-6">
-            <label class="inline-flex items-center">
-              <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
-              <span class="ml-2 text-sm text-gray-700">在通知中显示农历日期</span>
-            </label>
-            <p class="mt-1 text-sm text-gray-500">控制是否在通知消息中包含农历日期信息</p>
-          </div>
-        </div>
-
-
-        <div class="border-b border-gray-200 pb-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">时区设置</h3>
-          <div class="mb-6">
-          <label for="timezone" class="block text-sm font-medium text-gray-700 mb-1">时区选择</label>
-          <select id="timezone" name="timezone" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white">
-            <optgroup label="🇨🇳 推荐">
-              <option value="Asia/Shanghai">中国标准时间（UTC+8）</option>
-            </optgroup>
-            <optgroup label="其它常用时区">
-              <option value="Asia/Hong_Kong">香港时间（UTC+8）</option>
-              <option value="Asia/Taipei">台北时间（UTC+8）</option>
-              <option value="Asia/Singapore">新加坡时间（UTC+8）</option>
-              <option value="Asia/Tokyo">日本时间（UTC+9）</option>
-              <option value="Asia/Seoul">韩国时间（UTC+9）</option>
-              <option value="UTC">世界标准时间（UTC+0）</option>
-              <option value="America/New_York">美国东部时间（UTC-5）</option>
-              <option value="America/Chicago">美国中部时间（UTC-6）</option>
-              <option value="America/Denver">美国山地时间（UTC-7）</option>
-              <option value="America/Los_Angeles">美国太平洋时间（UTC-8）</option>
-              <option value="Europe/London">英国时间（UTC+0）</option>
-              <option value="Europe/Paris">巴黎时间（UTC+1）</option>
-              <option value="Europe/Berlin">柏林时间（UTC+1）</option>
-              <option value="Europe/Moscow">莫斯科时间（UTC+3）</option>
-              <option value="Australia/Sydney">悉尼时间（UTC+10）</option>
-              <option value="Australia/Melbourne">墨尔本时间（UTC+10）</option>
-              <option value="Pacific/Auckland">奥克兰时间（UTC+12）</option>
-            </optgroup>
-          </select>
-            <p class="mt-1 text-sm text-gray-500">所有时间相关的判断（通知时段、剩余天数、日期显示）都按此时区计算。中国用户保持默认 <code>Asia/Shanghai</code> 即可。</p>
-          </div>
-        </div>
-
-        
-        <div class="border-b border-gray-200 pb-6">
-          <h3 class="text-lg font-medium text-gray-900 mb-4">通知设置</h3>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4">常规与通知时段</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-4">
             <div>
-              <label for="notificationHours" class="block text-sm font-medium text-gray-700">
+              <label for="timezone" class="block text-sm font-medium text-gray-700 mb-1">时区选择</label>
+              <select id="timezone" name="timezone" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-sm">
+                <optgroup label="推荐">
+                  <option value="Asia/Shanghai">中国标准时间（UTC+8）</option>
+                </optgroup>
+                <optgroup label="其它常用时区">
+                  <option value="Asia/Hong_Kong">香港时间（UTC+8）</option>
+                  <option value="Asia/Taipei">台北时间（UTC+8）</option>
+                  <option value="Asia/Singapore">新加坡时间（UTC+8）</option>
+                  <option value="Asia/Tokyo">日本时间（UTC+9）</option>
+                  <option value="Asia/Seoul">韩国时间（UTC+9）</option>
+                  <option value="UTC">世界标准时间（UTC+0）</option>
+                  <option value="America/New_York">美国东部时间（UTC-5）</option>
+                  <option value="America/Chicago">美国中部时间（UTC-6）</option>
+                  <option value="America/Denver">美国山地时间（UTC-7）</option>
+                  <option value="America/Los_Angeles">美国太平洋时间（UTC-8）</option>
+                  <option value="Europe/London">英国时间（UTC+0）</option>
+                  <option value="Europe/Paris">巴黎时间（UTC+1）</option>
+                  <option value="Europe/Berlin">柏林时间（UTC+1）</option>
+                  <option value="Europe/Moscow">莫斯科时间（UTC+3）</option>
+                  <option value="Australia/Sydney">悉尼时间（UTC+10）</option>
+                  <option value="Australia/Melbourne">墨尔本时间（UTC+10）</option>
+                  <option value="Pacific/Auckland">奥克兰时间（UTC+12）</option>
+                </optgroup>
+              </select>
+              <p class="mt-1 text-xs text-gray-500">通知时段、剩余天数与日期展示均按此时区计算。</p>
+            </div>
+            <div>
+              <label for="notificationHours" class="block text-sm font-medium text-gray-700 mb-1">
                 允许发送的小时
-                <span id="tzLabelInline" class="text-indigo-600 font-semibold">（按上方时区）</span>
+                <span id="tzLabelInline" class="text-indigo-600 font-medium text-xs">（按左侧时区）</span>
               </label>
-              <input type="text" id="notificationHours" placeholder="例如：8 或 08, 12, 20；留空或 * = 每小时都可发"
-                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-              <p class="mt-1 text-sm text-gray-500">
-                填 0–23 的整点（可多个，逗号分隔）。系统每小时检查一次：只有「当前整点」落在列表里才会发提醒。
-                <strong>留空或填 *</strong> 表示每个整点都可以发。
-                多个小时只是允许发送的时间窗口；同一订阅的同一日级规则当天成功发送后不会再次发送。
-              </p>
-              <div id="tzWindowPreview" class="mt-2 p-3 rounded-md border border-gray-200 bg-gray-50 text-sm leading-relaxed"></div>
-            </div>
-            <div class="bg-blue-50 border border-blue-200 rounded-md p-3 text-sm text-blue-900">
-              <p class="font-semibold mb-1"><i class="fas fa-lightbulb mr-1"></i>怎么理解？</p>
-              <ul class="list-disc pl-5 space-y-1">
-                <li>上面选的<strong>时区</strong>决定「现在几点」——中国用户一般选 <b>Asia/Shanghai（北京时间）</b>。</li>
-                <li>填 <code>08</code> = 只在<strong>北京时间早上 8 点那一小时</strong>发（约 8:00–8:59）。</li>
-                <li>现在若是 19 点，填了 08，则<strong>不会发</strong>，任务历史会写「不在允许发送的小时」——这是正常的。</li>
-                <li>改完后请点「保存配置」才会生效；下方预览会按输入框内容实时判断。</li>
-              </ul>
+              <input type="text" id="notificationHours" placeholder="例如：10, 16, 20；留空或 * = 每小时"
+                class="w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+              <p class="mt-1 text-xs text-gray-500">0–23 整点逗号分隔；留空或 <code>*</code> 表示每小时均可发送。</p>
             </div>
           </div>
-          <div class="mb-6">
-            <label class="block text-sm font-medium text-gray-700 mb-3">通知方式（可多选）</label>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="telegram" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">Telegram</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="notifyx" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
-                <span class="ml-2 text-sm text-gray-700 font-semibold">NotifyX</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="webhook" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">Webhook 通知</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="wechatbot" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">企业微信机器人</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="email" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">邮件通知</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="bark" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">Bark</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="gotify" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">Gotify</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="serverchan" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">Server酱</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="ntfy" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">ntfy</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="pushplus" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">PushPlus</span>
-              </label>
-              <label class="inline-flex items-center">
-                <input type="checkbox" name="enabledNotifiers" value="wpush" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-                <span class="ml-2 text-sm text-gray-700">WPUSH</span>
-              </label>
-            </div>
-            <div class="mt-2 flex flex-wrap gap-4">
-              <a href="https://www.notifyx.cn/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> NotifyX官网
-              </a>
-              <a href="https://webhook.site" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> Webhook 调试工具
-              </a>
-              <a href="https://developer.work.weixin.qq.com/document/path/91770" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> 企业微信机器人文档
-              </a>
-              <a href="https://developers.cloudflare.com/workers/tutorials/send-emails-with-resend/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> 获取 Resend API Key
-              </a>
-              <a href="https://apps.apple.com/cn/app/bark-customed-notifications/id1403753865" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> Bark iOS应用
-              </a>
-              <a href="https://sct.ftqq.com/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> Server酱官网
-              </a>
-              <a href="https://www.pushplus.plus/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> PushPlus官网
-              </a>
-              <a href="https://wpush.cn/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 text-sm">
-                <i class="fas fa-external-link-alt ml-1"></i> WPUSH官网
-              </a>
-            </div>
+          <div id="tzWindowPreview" class="mb-4 pl-3 py-1 border-l-2 border-indigo-500 text-xs leading-relaxed"></div>
+          <label class="inline-flex items-center cursor-pointer select-none">
+            <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
+            <span class="ml-2 text-sm text-gray-700">在通知消息中附带农历日期</span>
+          </label>
+        </div>
+
+        <div class="border-b border-gray-200 pb-6">
+          <div class="mb-4">
+            <h3 class="text-lg font-medium text-gray-900">通知渠道</h3>
+            <p class="text-xs text-gray-500 mt-1">勾选需要启用的渠道，下方仅展示已启用渠道的配置项</p>
+          </div>
+          <div class="flex flex-wrap gap-2 mb-2">
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="telegram" class="form-checkbox h-3.5 w-3.5 rounded"><span>Telegram</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="email" class="form-checkbox h-3.5 w-3.5 rounded"><span>邮件</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="bark" class="form-checkbox h-3.5 w-3.5 rounded"><span>Bark</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="wechatbot" class="form-checkbox h-3.5 w-3.5 rounded"><span>企业微信</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="webhook" class="form-checkbox h-3.5 w-3.5 rounded"><span>Webhook</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="notifyx" class="form-checkbox h-3.5 w-3.5 rounded" checked><span>NotifyX</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="serverchan" class="form-checkbox h-3.5 w-3.5 rounded"><span>Server酱</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="ntfy" class="form-checkbox h-3.5 w-3.5 rounded"><span>ntfy</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="gotify" class="form-checkbox h-3.5 w-3.5 rounded"><span>Gotify</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="pushplus" class="form-checkbox h-3.5 w-3.5 rounded"><span>PushPlus</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="wpush" class="form-checkbox h-3.5 w-3.5 rounded"><span>WPUSH</span></label>
           </div>
 
-          <div class="mb-6">
-            <label for="thirdPartyToken" class="block text-sm font-medium text-gray-700">第三方 API 访问令牌</label>
-            <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
-              <input type="text" id="thirdPartyToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新"
-                class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-              <button type="button" id="generateThirdPartyToken" class="btn-info text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
-                <i class="fas fa-magic mr-2"></i>生成令牌
-              </button>
-              <button type="button" id="clearThirdPartyToken" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
-                <i class="fas fa-eraser mr-2"></i>清空
-              </button>
+          <details class="mt-4 pt-3 border-t border-gray-200">
+            <summary class="cursor-pointer text-xs font-semibold text-gray-500 hover:text-gray-800 select-none">
+              高级选项（第三方 API 令牌 · 调试日志 · 历史条数）
+            </summary>
+            <div class="mt-4 space-y-5">
+              <div>
+                <label for="thirdPartyToken" class="block text-sm font-medium text-gray-700">第三方 API 访问令牌</label>
+                <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <input type="text" id="thirdPartyToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新"
+                    class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                  <div class="flex gap-2">
+                    <button type="button" id="generateThirdPartyToken" class="btn-secondary px-3 py-2 rounded-md text-xs font-medium whitespace-nowrap">生成令牌</button>
+                    <button type="button" id="clearThirdPartyToken" class="btn-secondary px-3 py-2 rounded-md text-xs font-medium whitespace-nowrap">清空</button>
+                  </div>
+                </div>
+                <p id="THIRD_PARTY_API_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p class="mt-1 text-xs text-gray-500">调用 <code>POST /api/notify</code> 或 <code>/api/notify/{token}</code> 时携带；清空并保存可禁用。</p>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                <div>
+                  <label for="paymentHistoryLimit" class="block text-sm font-medium text-gray-700">支付历史保留条数</label>
+                  <input type="number" id="paymentHistoryLimit" min="10" max="1000" step="1"
+                    class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    placeholder="默认 100">
+                  <p class="mt-1 text-xs text-gray-500">续订后仅保留最近 N 条支付记录（10–1000）。</p>
+                </div>
+                <div class="pt-1 md:pt-6">
+                  <label class="inline-flex items-center cursor-pointer select-none">
+                    <input type="checkbox" id="debugLogs" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                    <span class="ml-2 text-sm text-gray-700">开启调试日志（Workers 控制台输出）</span>
+                  </label>
+                </div>
+              </div>
             </div>
-            <p id="THIRD_PARTY_API_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
-            <p class="mt-1 text-sm text-gray-500">调用 <code>POST /api/notify</code>（Bearer 头）或 <code>/api/notify/{token}</code> 时需携带此令牌；点击「清空」并保存可禁用第三方 API 推送。</p>
-          </div>
-
-          <div class="mb-6">
-            <label class="block text-sm font-medium text-gray-700 mb-3">调试设置</label>
-            <label class="inline-flex items-center cursor-pointer select-none">
-              <input type="checkbox" id="debugLogs" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
-              <span class="ml-2 text-sm text-gray-700">开启调试日志（影响控制台输出）</span>
-            </label>
-          </div>
-
-          <div class="mb-6">
-            <label for="paymentHistoryLimit" class="block text-sm font-medium text-gray-700">支付历史保留条数</label>
-            <input type="number" id="paymentHistoryLimit" min="10" max="1000" step="1"
-              class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              placeholder="默认 100">
-            <p class="mt-1 text-sm text-gray-500">自动续订与手动续订后仅保留最近 N 条支付历史（建议 50~200，默认 100）。</p>
-          </div>
+          </details>
           
           <div id="telegramConfig" class="config-section">
             <h4 class="text-md font-medium text-gray-900 mb-3">Telegram 配置</h4>
@@ -936,7 +867,6 @@
         if (_banner) {
           _banner.classList.toggle('hidden', config.IS_DEFAULT_PASSWORD !== true);
         }
-        document.getElementById('themeModeSelect').value = config.THEME_MODE || 'system';  // 回显主题设置
 
         // 非敏感字段正常回显
         document.getElementById('tgChatId').value = config.TG_CHAT_ID || '';
@@ -1177,7 +1107,7 @@
 
       const config = {
         ADMIN_USERNAME: document.getElementById('adminUsername').value.trim(),
-        THEME_MODE: document.getElementById('themeModeSelect').value,      // 保存主题设置
+        THEME_MODE: (window.SubsTheme && window.SubsTheme.get().mode) || 'system',
 
         // token/密钥类字段：默认留空=不修改；要清空则走 CLEAR_SECRET_FIELDS
         TG_BOT_TOKEN: document.getElementById('tgBotToken').value.trim(),
@@ -1840,8 +1770,6 @@
           if (typeof loadConfig === 'function') {
             try {
               await loadConfig();
-              const themeEl = document.getElementById('themeModeSelect');
-              if (themeEl && window.updateAppTheme) window.updateAppTheme(themeEl.value);
             } catch (_) { /* ignore */ }
           } else {
             setTimeout(function () { location.reload(); }, 800);

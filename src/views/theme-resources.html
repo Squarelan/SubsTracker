@@ -464,7 +464,30 @@
   .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--divider-color) !important; }
   .hover\:bg-gray-50:hover { background-color: var(--hover-bg-color) !important; }
 
-  .table-container,
+  .ds-list-shell {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: .75rem;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+  .ds-channel-chip {
+    display: inline-flex; align-items: center; gap: .45rem;
+    padding: .45rem .75rem; border-radius: .5rem;
+    border: 1px solid var(--border-color);
+    background-color: var(--fill-1);
+    color: var(--secondary-text-color);
+    font-size: 13px; font-weight: 500; cursor: pointer; user-select: none;
+    transition: background-color .14s, border-color .14s, color .14s;
+  }
+  .ds-channel-chip:hover { background-color: var(--hover-bg-color); color: var(--text-color); }
+  .ds-channel-chip:has(input:checked) {
+    background-color: var(--accent-light-color);
+    border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+    color: var(--accent-color);
+    font-weight: 600;
+  }
+
   .shadow-md.bg-white,
   .bg-white.rounded-lg,
   .bg-white.rounded-xl {
@@ -710,7 +733,8 @@
       padding-top: 1.15rem !important;
       padding-bottom: 2rem !important;
     }
-    /* 移动端订阅列表：紧凑 DStatus 卡片（顶栏名称+状态，中间 2×2 细线网格，底部极简操作栏） */
+    /* 移动端订阅列表：彻底无外层框，直接平铺单层 DStatus 卡片 */
+    .ds-list-shell,
     .table-container {
       background: transparent !important;
       border: 0 !important;
@@ -718,6 +742,7 @@
       border-radius: 0 !important;
       overflow: visible !important;
     }
+    .ds-list-shell > .overflow-x-auto,
     .table-container > .overflow-x-auto { overflow: visible !important; }
     .responsive-table, .responsive-table tbody { background: transparent !important; display: block !important; width: 100% !important; }
     .responsive-table tr {
@@ -1037,9 +1062,6 @@
       if (mc) mc.content = dark ? (derived["--ds-bg-dark"] || "#000000") : (derived["--ds-bg-light"] || "#f8f8f9");
       var cs = document.getElementById("metaColorScheme");
       if (cs) cs.content = dark ? "dark" : "light";
-
-      var select = document.getElementById("themeModeSelect");
-      if (select && select.value !== T.mode) select.value = T.mode;
 
       syncMenuDOM();
     }

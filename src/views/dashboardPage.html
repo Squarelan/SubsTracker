@@ -99,8 +99,8 @@
   <div class="ds-nav-spacer" aria-hidden="true"></div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div class="mb-6">
-      <h2 class="text-2xl font-bold text-gray-800">📊 仪表盘</h2>
+    <div class="mb-5">
+      <h2 class="text-2xl font-bold text-gray-800">仪表盘</h2>
       <p class="text-sm text-gray-500 mt-1">订阅费用和活动概览（统计金额已折合为 CNY）</p>
     </div>
 
@@ -124,7 +124,7 @@
       </button>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6" id="statsGrid">
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5 mb-6" id="statsGrid">
       <div class="loading-skeleton"></div>
       <div class="loading-skeleton"></div>
       <div class="loading-skeleton"></div>
@@ -441,7 +441,7 @@
             <div class="stat-card-value">¥${(Number(data.yearlyExpense.amount) || 0).toFixed(2)}</div>
             <div class="stat-card-subtitle">月均支出: ¥${(Number(data.yearlyExpense.monthlyAverage) || 0).toFixed(2)}</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card col-span-2 md:col-span-1">
             <div class="stat-card-header">活跃订阅</div>
             <div class="stat-card-value">${Number(data.activeSubscriptions.active) || 0}</div>
             <div class="stat-card-subtitle">总订阅数: ${Number(data.activeSubscriptions.total) || 0}</div>

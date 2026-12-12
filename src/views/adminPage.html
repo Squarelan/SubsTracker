@@ -486,7 +486,7 @@
       </div>
     </div>
     
-    <div class="table-container bg-white rounded-lg overflow-hidden">
+    <div class="ds-list-shell">
       <div class="overflow-x-auto">
         <table class="w-full divide-y divide-gray-200 responsive-table">
           <thead class="bg-gray-50">
@@ -1790,9 +1790,9 @@ const lunarBiz = {
           }
         }
 
-        const nameHtml = createHoverText(subscription.name, 22, 'text-sm font-semibold text-gray-900');
+        const nameHtml = createHoverText(subscription.name, 48, 'text-sm font-semibold text-gray-900');
         const typeTitle = (subscription.customType || '其他') + (periodText ? ' · ' + periodText : '');
-        const typeHtml = createHoverText(typeTitle, 20, 'text-sm font-medium text-gray-900');
+        const typeHtml = createHoverText(typeTitle, 28, 'text-sm font-medium text-gray-900');
         const modeLabel = (subscription.subscriptionMode === 'reset') ? '到期重置' : '循环';
         const metaLineHtml = '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml(modeLabel + ' · ' + renewLabel + ' · ' + calendarLabel) + '</div>';
 
