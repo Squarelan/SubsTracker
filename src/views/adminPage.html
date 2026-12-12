@@ -442,7 +442,7 @@
         <p class="text-sm text-gray-500 mt-1">使用搜索与分类快速定位订阅，开启农历显示可同步查看农历日期</p>
       </div>
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 w-full">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:flex-1 lg:max-w-2xl">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full lg:flex-1 lg:max-w-2xl">
           <div class="relative flex-1 lg:max-w-md" style="min-width: 200px;">
             <input type="text" id="searchKeyword" placeholder="搜索名称、类型或备注..." class="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm">
             <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
@@ -452,30 +452,31 @@
               <i class="fas fa-times"></i>
             </button>
           </div>
-          <div class="sm:w-36 lg:w-32">
-            <select id="modeFilter" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-sm">
-              <option value="">全部模式</option>
-              <option value="cycle">循环订阅</option>
-              <option value="reset">到期重置</option>
-            </select>
+          <div class="grid grid-cols-3 sm:flex sm:items-center gap-2 sm:gap-3">
+            <div class="sm:w-32">
+              <select id="modeFilter" class="w-full px-2 sm:px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-xs sm:text-sm">
+                <option value="">全部模式</option>
+                <option value="cycle">循环订阅</option>
+                <option value="reset">到期重置</option>
+              </select>
+            </div>
+            <div class="sm:w-32">
+              <select id="statusFilter" class="w-full px-2 sm:px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-xs sm:text-sm">
+                <option value="">全部状态</option>
+                <option value="active">正常</option>
+                <option value="soon">即将到期</option>
+                <option value="expired">已过期</option>
+                <option value="disabled">已停用</option>
+              </select>
+            </div>
+            <div class="sm:w-40">
+              <select id="categoryFilter" class="w-full px-2 sm:px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-xs sm:text-sm">
+                <option value="">全部分类</option>
+              </select>
+            </div>
           </div>
-          <div class="sm:w-36 lg:w-32">
-            <select id="statusFilter" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-sm">
-              <option value="">全部状态</option>
-              <option value="active">正常</option>
-              <option value="soon">即将到期</option>
-              <option value="expired">已过期</option>
-              <option value="disabled">已停用</option>
-            </select>
-          </div>
-          <div class="sm:w-44 lg:w-40">
-            <select id="categoryFilter" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-sm">
-              <option value="">全部分类</option>
-            </select>
-          </div>
-
         </div>
-        <div class="flex items-center space-x-3 lg:space-x-4">
+        <div class="flex items-center justify-between lg:justify-end space-x-3 lg:space-x-4">
         <label class="lunar-toggle">
           <input type="checkbox" id="listShowLunar" class="form-checkbox h-4 w-4 text-indigo-600 flex-shrink-0">
           <span class="text-gray-700">显示农历</span>

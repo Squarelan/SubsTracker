@@ -205,6 +205,36 @@ describe('其它渠道 happy path', () => {
   });
 });
 
+describe('emailChannel DStatus HTML 模板', () => {
+  it('结构化渲染订阅卡片、去除 ** 并安全转义 HTML', async () => {
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return jsonResponse({ id: 'email-1' });
+    });
+
+    const content = [
+      '📅 **Talkatone<号码>保号**\n类型: 号码 (周期: 1 月)\n到期日期: 2026/12/14\n提醒策略: 提前 7 天（期内每天）\n到期状态: 将在 2 天后到期',
+      '发送时间: 2026/12/12 22:00:35\n当前时区: 中国标准时间 (UTC+8)'
+    ].join('\n\n');
+
+    const r = await emailChannel.send(
+      { title: '订阅到期/续费提醒', content },
+      { RESEND_API_KEY: 're_key', EMAIL_FROM: 'a@b.com', EMAIL_TO: 'c@d.com', TIMEZONE: 'Asia/Shanghai' }
+    );
+    expect(r.success).toBe(true);
+    expect(captured).toHaveLength(1);
+    const html = captured[0].html;
+    expect(html).toContain('SUBSTRACKER');
+    expect(html).toContain('ds-sub-card');
+    expect(html).toContain('Talkatone&lt;号码&gt;保号');
+    expect(html).not.toContain('**');
+    expect(html).not.toContain('linear-gradient(135deg, #667eea');
+    expect(html).toContain('prefers-color-scheme: dark');
+    expect(html).toContain('发送时间: 2026/12/12 22:00:35');
+  });
+});
+
 describe('barkChannel 自定义服务器 URL', () => {
   it('BARK_SERVER 含路径 → 直接 POST 全 URL', async () => {
     const captured = vi.fn();

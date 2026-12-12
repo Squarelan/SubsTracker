@@ -6,39 +6,170 @@ import { ok, fail, errorMessage, stripMarkdown, fetchWithTimeout, redactSecrets 
 import { formatLocalDate } from '../../core/time.js';
 
 /**
- * 构造 HTML 模板。
+ * HTML 实体转义（防 XSS）。
+ * @param {string} s
+ * @returns {string}
+ */
+function escapeHtml(s) {
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c)
+  );
+}
+
+/**
+ * 将转义后的单行文本中的 **加粗** 转为 <strong>。
+ * @param {string} s
+ * @returns {string}
+ */
+function renderInlineBold(s) {
+  return escapeHtml(s).replace(/\*\*([^\n]+?)\*\*/g, '<strong style="color:#0f172a;font-weight:700;">$1</strong>');
+}
+
+/**
+ * 将通知正文解析为结构化 DStatus 邮件卡片，兼容多订阅聚合、单条测试及纯文本消息。
+ * @param {string} content
+ * @returns {{ bodyHtml: string, metaLines: string[] }}
+ */
+function renderContentBlocks(content) {
+  const blocks = String(content || '')
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  /** @type {string[]} */
+  const cards = [];
+  /** @type {string[]} */
+  const metaLines = [];
+
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) continue;
+
+    // 末尾发送时间/时区块收纳到页脚元数据，避免正文重复
+    if (lines.every((l) => /^(?:发送时间|当前时区)[:：]/.test(l))) {
+      metaLines.push(...lines);
+      continue;
+    }
+
+    const firstLine = lines[0];
+    const kvLines = lines.slice(1);
+    const hasKv = kvLines.length > 0 && kvLines.some((l) => /^[^:：]{1,12}[:：]\s*/.test(l));
+
+    if (hasKv) {
+      const isDanger = firstLine.startsWith('🚨');
+      const isWarn = firstLine.startsWith('⚠️');
+      const accent = isDanger ? '#ef4444' : isWarn ? '#f59e0b' : '#3b82f6';
+      const titleClean = stripMarkdown(firstLine);
+      const rows = kvLines
+        .map((line) => {
+          const m = line.match(/^([^:：]{1,12})[:：]\s*(.*)$/);
+          if (!m) {
+            return `<tr><td colspan="2" class="ds-kv-val" style="padding:5px 0;font-size:13.5px;line-height:1.55;color:#1e293b;">${renderInlineBold(line)}</td></tr>`;
+          }
+          const [, k, v] = m;
+          const isStatus = k === '到期状态';
+          const valColor = isStatus
+            ? (isDanger ? '#dc2626' : isWarn ? '#d97706' : '#059669')
+            : '#0f172a';
+          const valWeight = isStatus || k === '到期日期' || k === '金额' ? '600' : '400';
+          return (
+            `<tr>` +
+              `<td class="ds-kv-key" style="padding:5px 12px 5px 0;width:82px;vertical-align:top;font-size:12.5px;line-height:1.55;color:#64748b;white-space:nowrap;">${escapeHtml(k)}</td>` +
+              `<td class="${isStatus ? 'ds-kv-status' : 'ds-kv-val'}" style="padding:5px 0;vertical-align:top;font-size:13.5px;line-height:1.55;color:${valColor};font-weight:${valWeight};word-break:break-word;">${renderInlineBold(v)}</td>` +
+            `</tr>`
+          );
+        })
+        .join('');
+
+      cards.push(
+        `<div class="ds-sub-card" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid ${accent};border-radius:10px;padding:14px 16px;margin-bottom:12px;">` +
+          `<div class="ds-sub-title" style="font-size:15px;font-weight:700;line-height:1.4;color:#0f172a;padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(titleClean)}</div>` +
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rows}</table>` +
+        `</div>`
+      );
+    } else {
+      cards.push(
+        `<div class="ds-sub-card" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;line-height:1.65;color:#1e293b;">` +
+          lines.map((l) => renderInlineBold(l)).join('<br>') +
+        `</div>`
+      );
+    }
+  }
+
+  return { bodyHtml: cards.join(''), metaLines };
+}
+
+/**
+ * 构造 DStatus 风格 HTML 邮件模板（兼容桌面与移动端邮箱客户端，支持暗黑模式自适应）。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
  */
 function buildHtml(title, content, timezone) {
-  const safe = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c)
-    );
   const ts = formatLocalDate(new Date(), timezone || 'UTC', 'datetime');
+  const { bodyHtml, metaLines } = renderContentBlocks(content);
+  const metaText = metaLines.length > 0 ? metaLines.join(' · ') : `发送时间: ${ts}`;
+
   return `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${safe(title)}</title>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${escapeHtml(title)}</title>
 <style>
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; background-color: #f5f5f5; }
-.container { max-width: 600px; margin: 0 auto; background-color: #ffffff; }
-.header { background: linear-gradient(135deg, #667eea, #764ba2); padding: 30px 20px; text-align: center; }
-.header h1 { color: white; margin: 0; font-size: 24px; }
-.content { padding: 30px 20px; }
-.highlight { background-color: #e3f2fd; padding: 15px; border-radius: 8px; margin: 20px 0; }
-.footer { background-color: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-</style></head>
-<body>
-<div class="container">
-  <div class="header"><h1>📅 ${safe(title)}</h1></div>
-  <div class="content">
-    <div class="highlight">${safe(stripMarkdown(content)).replace(/\n/g, '<br>')}</div>
-    <p style="color:#666;line-height:1.6;">此邮件由订阅管理系统自动发送，请及时处理相关订阅事务。</p>
-  </div>
-  <div class="footer"><p>订阅管理系统 | 发送时间: ${safe(ts)}</p></div>
-</div>
-</body></html>`;
+  @media (max-width: 600px) {
+    .ds-outer { padding: 14px 10px !important; }
+    .ds-head { padding: 18px 18px 15px !important; }
+    .ds-body { padding: 16px 16px 10px !important; }
+    .ds-foot { padding: 12px 18px !important; }
+    .ds-sub-card { padding: 12px 14px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    body, .ds-outer { background-color: #000000 !important; color: #ededed !important; }
+    .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
+    .ds-head { border-bottom-color: #1f1f1f !important; }
+    .ds-title { color: #ededed !important; }
+    .ds-sub-card { background-color: #121214 !important; border-top-color: #262626 !important; border-right-color: #262626 !important; border-bottom-color: #262626 !important; }
+    .ds-sub-title { color: #f5f5f5 !important; border-bottom-color: #262626 !important; }
+    .ds-kv-key { color: #8a8a8a !important; }
+    .ds-kv-val { color: #e5e5e5 !important; }
+    .ds-note { color: #8a8a8a !important; }
+    .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8a8a8a !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#f8f8f9;color:#1e293b;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-outer" style="background-color:#f8f8f9;padding:28px 14px;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-card" style="max-width:580px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,0.06);">
+        <tr>
+          <td class="ds-head" style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;">
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;color:#3b82f6;text-transform:uppercase;margin-bottom:4px;">SUBSTRACKER</div>
+            <h1 class="ds-title" style="margin:0;font-size:18px;font-weight:700;line-height:1.35;color:#0f172a;letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
+          </td>
+        </tr>
+        <tr>
+          <td class="ds-body" style="padding:20px 24px 12px;">
+            ${bodyHtml}
+            <p class="ds-note" style="margin:8px 0 4px;font-size:12.5px;line-height:1.6;color:#64748b;">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
+          </td>
+        </tr>
+        <tr>
+          <td class="ds-foot" style="padding:13px 24px;background-color:#f8fafc;border-top:1px solid #f1f5f9;font-size:12px;line-height:1.5;color:#64748b;">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background-color:#10b981;margin-right:7px;vertical-align:middle;"></span><span style="vertical-align:middle;">${escapeHtml(metaText)}</span>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
 }
 
 /** @type {import('./channel.js').Channel} */
