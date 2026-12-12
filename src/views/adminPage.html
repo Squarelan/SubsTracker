@@ -578,11 +578,15 @@
                 </select>
               </div>
               <div class="relative flex-1">
-                <input type="number" id="amount" step="0.01" min="0" placeholder="例如: 15.00"
-                  class="h-10 w-full px-3 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+                <input type="text" id="amount" autocomplete="off" spellcheck="false" placeholder="如 15.00 或 720*2"
+                  class="h-10 w-full px-3 pr-24 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" />
+                <button type="button" id="amountCalcPreview" tabindex="-1"
+                  class="hidden absolute right-1.5 top-1/2 transform -translate-y-1/2 px-2 py-0.5 rounded text-xs font-mono font-semibold"
+                  title="点击应用计算结果"></button>
               </div>
             </div>
-            <p class="mt-1 text-xs text-gray-500">用于统计支出和生成仪表盘</p>
+            <div class="error-message text-red-500" data-for="amount"></div>
+            <p class="mt-1 text-xs text-gray-500">支持加减乘除算式（如 720*2、(15+3)/2），失焦或回车自动计算</p>
           </div>
 
           <div>
@@ -1156,6 +1160,11 @@ const lunarBiz = {
       document.querySelectorAll('.border-red-500').forEach(el => {
         el.classList.remove('border-red-500');
       });
+      const calcPreview = document.getElementById('amountCalcPreview');
+      if (calcPreview) {
+        calcPreview.classList.add('hidden');
+        calcPreview.textContent = '';
+      }
     }
 
     function normalizeDateString(value) {
@@ -1321,6 +1330,161 @@ const lunarBiz = {
       return formatUtcCalendarDate(date);
     }
 
+    // 安全四则运算解析器（无 eval / new Function），支持 + - * / × ÷ ()
+    function evaluateAmountExpression(raw) {
+      const original = String(raw == null ? '' : raw).trim();
+      if (!original) return { ok: true, empty: true, value: null, isExpression: false };
+
+      const normalized = original
+        .replace(/[＋]/g, '+')
+        .replace(/[－—–]/g, '-')
+        .replace(/[×✕✖＊]/g, '*')
+        .replace(/[÷／]/g, '/')
+        .replace(/[（]/g, '(')
+        .replace(/[）]/g, ')')
+        .replace(/[，,]/g, '')
+        .replace(/\s+/g, '');
+
+      if (!/^[0-9.+\-*/()]+$/.test(normalized)) {
+        return { ok: false, reason: '仅支持数字与 + - * / ()' };
+      }
+
+      const isExpression = /[+\-*/()]/.test(normalized);
+      let pos = 0;
+      let divZero = false;
+
+      function parseNumber() {
+        const start = pos;
+        let hasDot = false;
+        while (pos < normalized.length) {
+          const ch = normalized[pos];
+          if (ch >= '0' && ch <= '9') {
+            pos++;
+          } else if (ch === '.' && !hasDot) {
+            hasDot = true;
+            pos++;
+          } else {
+            break;
+          }
+        }
+        const token = normalized.slice(start, pos);
+        if (!token || token === '.') return Number.NaN;
+        return Number(token);
+      }
+
+      function parseFactor() {
+        if (pos >= normalized.length) return Number.NaN;
+        const ch = normalized[pos];
+        if (ch === '+') { pos++; return parseFactor(); }
+        if (ch === '-') { pos++; return -parseFactor(); }
+        if (ch === '(') {
+          pos++;
+          const val = parseExpr();
+          if (normalized[pos] !== ')') return Number.NaN;
+          pos++;
+          return val;
+        }
+        return parseNumber();
+      }
+
+      function parseTerm() {
+        let left = parseFactor();
+        while (pos < normalized.length && (normalized[pos] === '*' || normalized[pos] === '/')) {
+          const op = normalized[pos++];
+          const right = parseFactor();
+          if (op === '*') {
+            left *= right;
+          } else {
+            if (right === 0) { divZero = true; return Number.NaN; }
+            left /= right;
+          }
+        }
+        return left;
+      }
+
+      function parseExpr() {
+        let left = parseTerm();
+        while (pos < normalized.length && (normalized[pos] === '+' || normalized[pos] === '-')) {
+          const op = normalized[pos++];
+          const right = parseTerm();
+          left = op === '+' ? left + right : left - right;
+        }
+        return left;
+      }
+
+      const result = parseExpr();
+      if (divZero) return { ok: false, reason: '除数不能为 0' };
+      if (pos !== normalized.length || !Number.isFinite(result)) {
+        return { ok: false, reason: '算式格式无效' };
+      }
+      if (result < 0) return { ok: false, reason: '金额不能为负数' };
+      if (result > 1e12) return { ok: false, reason: '金额超出范围' };
+
+      const rounded = Math.round(result * 100) / 100;
+      return { ok: true, empty: false, value: rounded, isExpression };
+    }
+
+    function formatCalculatedAmount(num) {
+      if (num === null || num === undefined || !Number.isFinite(num)) return '';
+      return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
+    }
+
+    function bindAmountCalculator(inputEl, previewEl) {
+      if (!inputEl || inputEl.dataset.calcBound === '1') return;
+      inputEl.dataset.calcBound = '1';
+
+      function refreshPreview() {
+        if (!previewEl) return;
+        const res = evaluateAmountExpression(inputEl.value);
+        if (res.empty) {
+          previewEl.classList.add('hidden');
+          previewEl.textContent = '';
+          return;
+        }
+        if (!res.ok) {
+          previewEl.textContent = res.reason;
+          previewEl.style.color = 'var(--danger)';
+          previewEl.style.background = 'var(--danger-soft)';
+          previewEl.classList.remove('hidden');
+          return;
+        }
+        if (res.isExpression) {
+          previewEl.textContent = '= ' + formatCalculatedAmount(res.value);
+          previewEl.style.color = 'var(--accent-color)';
+          previewEl.style.background = 'var(--accent-light-color)';
+          previewEl.classList.remove('hidden');
+          return;
+        }
+        previewEl.classList.add('hidden');
+        previewEl.textContent = '';
+      }
+
+      function commitExpression() {
+        const res = evaluateAmountExpression(inputEl.value);
+        if (res.ok && !res.empty && res.isExpression) {
+          inputEl.value = formatCalculatedAmount(res.value);
+          refreshPreview();
+          return true;
+        }
+        return false;
+      }
+
+      inputEl.addEventListener('input', refreshPreview);
+      inputEl.addEventListener('blur', commitExpression);
+      inputEl.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && commitExpression()) {
+          ev.preventDefault();
+        }
+      });
+      if (previewEl) {
+        previewEl.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          commitExpression();
+        });
+      }
+      inputEl.__refreshCalcPreview = refreshPreview;
+    }
+
     function validateForm() {
       clearFieldErrors();
       let isValid = true;
@@ -1356,6 +1520,18 @@ const lunarBiz = {
         isValid = false;
       } else if (expiryDateField) {
         expiryDateField.value = normalizedExpiry;
+      }
+
+      const amountField = document.getElementById('amount');
+      if (amountField && amountField.value.trim() !== '') {
+        const amountRes = evaluateAmountExpression(amountField.value);
+        if (!amountRes.ok) {
+          showFieldError('amount', amountRes.reason);
+          isValid = false;
+        } else if (amountRes.isExpression) {
+          amountField.value = formatCalculatedAmount(amountRes.value);
+          if (typeof amountField.__refreshCalcPreview === 'function') amountField.__refreshCalcPreview();
+        }
       }
 
       const reminderValueField = document.getElementById('reminderValue');
@@ -2106,9 +2282,12 @@ const lunarBiz = {
             '            </div>' +
             '' +
             '            <div>' +
-            '                <label class="block text-sm font-medium text-gray-700 mb-1">支付金额 ' + currencyLabel + '</label>' +
-            '                <input type="number" id="renewAmount" value="' + escapeHtml(defaultAmount) + '" step="0.01" min="0"' +
-            '                       class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">' +
+            '                <label class="block text-sm font-medium text-gray-700 mb-1">支付金额 ' + currencyLabel + ' <span class="text-xs font-normal text-gray-500">（支持四则运算）</span></label>' +
+            '                <div class="relative">' +
+            '                    <input type="text" id="renewAmount" autocomplete="off" spellcheck="false" value="' + escapeHtml(defaultAmount) + '" placeholder="如 15.00 或 720*2"' +
+            '                           class="w-full px-3 py-2 pr-24 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">' +
+            '                    <button type="button" id="renewAmountCalcPreview" tabindex="-1" class="hidden absolute right-1.5 top-1/2 transform -translate-y-1/2 px-2 py-0.5 rounded text-xs font-mono font-semibold" title="点击应用计算结果"></button>' +
+            '                </div>' +
             '            </div>' +
             '' +
             '            <div>' +
@@ -2161,6 +2340,7 @@ const lunarBiz = {
         document.getElementById('renewForm').dataset.subscriptionData = JSON.stringify(subscription);
         updateNewExpiryPreview();
         document.getElementById('renewForm').addEventListener('submit', handleRenewFormSubmit);
+        bindAmountCalculator(document.getElementById('renewAmount'), document.getElementById('renewAmountCalcPreview'));
         document.getElementById('renewPeriodMultiplier').addEventListener('input', updateNewExpiryPreview);
         document.getElementById('renewPaymentDate').addEventListener('input', updateNewExpiryPreview);
         document.getElementById('renewPaymentDate').addEventListener('change', updateNewExpiryPreview);
@@ -2237,10 +2417,15 @@ const lunarBiz = {
         const subscriptionId = form.dataset.subscriptionId;
         const confirmBtn = document.getElementById('confirmRenewBtn');
 
+        const renewAmountRes = evaluateAmountExpression(document.getElementById('renewAmount').value);
+        if (!renewAmountRes.ok) {
+            showToast(renewAmountRes.reason || '支付金额格式无效', 'error');
+            return;
+        }
         const rawMult = parseInt(document.getElementById('renewPeriodMultiplier').value, 10);
         const options = {
             paymentDate: document.getElementById('renewPaymentDate').value,
-            amount: parseFloat(document.getElementById('renewAmount').value) || 0,
+            amount: renewAmountRes.empty ? 0 : renewAmountRes.value,
             periodMultiplier: Math.min(120, Math.max(1, Number.isFinite(rawMult) ? rawMult : 1)),
             note: document.getElementById('renewNote').value || '手动续订'
         };
@@ -2540,9 +2725,12 @@ const lunarBiz = {
                         </div>
 
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">支付金额 (${escapeHtml(paymentCurrency)} ${escapeHtml(getCurrencySymbol(paymentCurrency))})</label>
-                            <input type="number" id="editPaymentAmount" value="${escapeHtml(payment.amount ?? 0)}" step="0.01" min="0"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">支付金额 (${escapeHtml(paymentCurrency)} ${escapeHtml(getCurrencySymbol(paymentCurrency))}) <span class="text-xs font-normal text-gray-500">（支持四则运算）</span></label>
+                            <div class="relative">
+                                <input type="text" id="editPaymentAmount" autocomplete="off" spellcheck="false" value="${escapeHtml(payment.amount ?? 0)}" placeholder="如 15.00 或 720*2"
+                                       class="w-full px-3 py-2 pr-24 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                                <button type="button" id="editPaymentAmountCalcPreview" tabindex="-1" class="hidden absolute right-1.5 top-1/2 transform -translate-y-1/2 px-2 py-0.5 rounded text-xs font-mono font-semibold" title="点击应用计算结果"></button>
+                            </div>
                         </div>
 
                         <div>
@@ -2577,6 +2765,7 @@ const lunarBiz = {
 
         // 绑定表单提交事件
         editForm.addEventListener('submit', handleEditPaymentSubmit);
+        bindAmountCalculator(document.getElementById('editPaymentAmount'), document.getElementById('editPaymentAmountCalcPreview'));
     }
 
     async function handleEditPaymentSubmit(e) {
@@ -2587,10 +2776,15 @@ const lunarBiz = {
         const paymentId = form.dataset.paymentId;
         const confirmBtn = document.getElementById('confirmEditBtn');
 
+        const editAmountRes = evaluateAmountExpression(document.getElementById('editPaymentAmount').value);
+        if (!editAmountRes.ok) {
+            showToast(editAmountRes.reason || '支付金额格式无效', 'error');
+            return;
+        }
         const currentSubscription = subscriptionsCache.find(item => item.id === subscriptionId);
         const paymentData = {
             date: document.getElementById('editPaymentDate').value,
-            amount: parseFloat(document.getElementById('editPaymentAmount').value) || 0,
+            amount: editAmountRes.empty ? 0 : editAmountRes.value,
             currency: form.dataset.paymentCurrency || currentSubscription?.currency || 'CNY',
             note: document.getElementById('editPaymentNote').value
         };
@@ -3385,6 +3579,7 @@ const lunarBiz = {
       const expiryDate = document.getElementById('expiryDate');
       const cancelBtn = document.getElementById('cancelBtn');
       
+      bindAmountCalculator(document.getElementById('amount'), document.getElementById('amountCalcPreview'));
       initCustomDropdown('customType', 'customTypeDropdown', TYPE_OPTIONS); // 初始化自定义下拉菜单
       fetch('/api/categories', { credentials: 'same-origin' })
         .then(r => r.ok ? r.json() : null)
@@ -3574,7 +3769,10 @@ const lunarBiz = {
         subscriptionMode: document.getElementById('subscriptionMode').value, // 新增修改，表单提交时带上 subscriptionMode 字段
         notes: document.getElementById('notes').value.trim() || '',
         currency: document.getElementById('currency').value, // 新增修改，表单提交时带上 currency 字段
-        amount: document.getElementById('amount').value === '' ? null : parseFloat(document.getElementById('amount').value),
+        amount: (() => {
+          const r = evaluateAmountExpression(document.getElementById('amount').value);
+          return r.ok && !r.empty ? r.value : null;
+        })(),
         isActive: document.getElementById('isActive').checked,
         autoRenew: document.getElementById('autoRenew').checked,
         startDate: document.getElementById('startDate').value,

@@ -10,6 +10,9 @@ import {
   FALLBACK_RATES,
   convertToCNY,
   getDynamicRates,
+  getDynamicRatesWithMeta,
+  calculateRecurringExpense,
+  getRecentPayments,
   getUpcomingRenewals,
   getExpenseByCategory,
   calculateMonthlyExpense
@@ -90,6 +93,59 @@ describe('getDynamicRates', () => {
     const rates2 = await getDynamicRates(env);
     expect(called).toBe(0);
     expect(rates2.USD).toBe(0.141);
+  });
+
+  it('缓存过期且接口失败时优先复用过期缓存而非回退硬编码兜底', async () => {
+    await env.SUBSCRIPTIONS_KV.put(
+      'SYSTEM_EXCHANGE_RATES_V2',
+      JSON.stringify({
+        ts: Date.now() - 25 * 3600 * 1000,
+        date: '2026-12-10',
+        rates: { CNY: 1, USD: 0.148, JPY: 24.5 }
+      })
+    );
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 503 }));
+    const res = await getDynamicRatesWithMeta(env);
+    expect(res.source).toBe('stale-cache');
+    expect(res.date).toBe('2026-12-10');
+    expect(res.rates.JPY).toBe(24.5);
+  });
+});
+
+describe('折合月/年费与过去7天支付边界', () => {
+  it('calculateRecurringExpense 按日/月/年周期和多币种准确折算，忽略停用和无金额订阅', () => {
+    const rates = { CNY: 1, JPY: 24, USD: 0.15 };
+    const subs = [
+      { id: '1', isActive: true, amount: 1440, currency: 'JPY', periodValue: 1, periodUnit: 'month' }, // 60 CNY/mo
+      { id: '2', isActive: true, amount: 180, currency: 'USD', periodValue: 1, periodUnit: 'year' },  // 1200 CNY/yr = 100/mo
+      { id: '3', isActive: false, amount: 999, currency: 'CNY', periodValue: 1, periodUnit: 'month' }, // 停用跳过
+      { id: '4', isActive: true, amount: null, currency: 'CNY', periodValue: 1, periodUnit: 'month' }  // 免费跳过
+    ];
+    const rec = calculateRecurringExpense(subs, rates);
+    expect(rec.pricedCount).toBe(2);
+    expect(rec.monthly).toBeCloseTo(160, 4);
+    expect(rec.yearly).toBeCloseTo(1920, 4);
+  });
+
+  it('过去第 7 个日历天 00:00 的支付在今天白天仍包含在最近支付中', () => {
+    vi.useFakeTimers();
+    // 北京时间 2026-06-15 10:00:00
+    vi.setSystemTime(new Date('2026-06-15T02:00:00.000Z'));
+    const rates = { CNY: 1, JPY: 24 };
+    const subs = [
+      {
+        id: 's7',
+        name: '7天前支付',
+        currency: 'JPY',
+        paymentHistory: [
+          // 北京时间 2026-06-08 00:00:00（正好 7 个日历天前）
+          { date: '2026-06-07T16:00:00.000Z', amount: 1440, currency: 'JPY' }
+        ]
+      }
+    ];
+    const recent = getRecentPayments(subs, 'Asia/Shanghai', rates);
+    expect(recent).toHaveLength(1);
+    expect(recent[0].amountCNY).toBeCloseTo(60, 4);
   });
 });
 

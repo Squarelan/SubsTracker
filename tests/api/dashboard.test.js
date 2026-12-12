@@ -143,6 +143,63 @@ describe('GET /api/dashboard/stats (#210)', () => {
     expect(body.data.activeSubscriptions.expiringSoon).toBe(1);
     expect(body.data.upcomingRenewals).toHaveLength(1);
     expect(body.data.upcomingRenewals[0].daysUntilRenewal).toBe(0);
+    expect(body.data.recurringExpense).toMatchObject({ pricedCount: 1 });
+    expect(body.data.recurringExpense.monthly).toBeCloseTo(10, 4);
+    expect(body.data.exchangeRatesMeta).toBeTruthy();
+  });
+
+  it('编辑订阅同时补填金额和更新 startDate 时，初始支付记录使用新的 startDate', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T02:00:00.000Z'));
+    const cookie = await loginCookie();
+
+    // 创建时无金额且 startDate 在上个月
+    const createRes = await app.request(
+      '/api/subscriptions',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          name: 'JPY 服务',
+          startDate: '2026-11-10',
+          expiryDate: '2027-01-10',
+          periodValue: 1,
+          periodUnit: 'month',
+          currency: 'JPY'
+        })
+      },
+      env
+    );
+    const created = await createRes.json();
+    expect(created.success).toBe(true);
+
+    // 编辑时同时改为本月 startDate 并补填金额 1440 JPY
+    const updateRes = await app.request(
+      `/api/subscriptions/${created.subscription.id}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          name: 'JPY 服务',
+          startDate: '2026-12-10',
+          expiryDate: '2027-01-10',
+          periodValue: 1,
+          periodUnit: 'month',
+          currency: 'JPY',
+          amount: 1440
+        })
+      },
+      env
+    );
+    const updated = await updateRes.json();
+    expect(updated.success).toBe(true);
+    expect(updated.subscription.paymentHistory).toHaveLength(1);
+    expect(updated.subscription.paymentHistory[0].date).toBe(updated.subscription.startDate);
+
+    // 仪表盘本月实付应计入该笔 1440 JPY 折合 CNY
+    const statsRes = await app.request('/api/dashboard/stats', { headers: { Cookie: cookie } }, env);
+    const stats = await statsRes.json();
+    expect(stats.data.monthlyExpense.amount).toBeGreaterThan(50);
   });
 });
 

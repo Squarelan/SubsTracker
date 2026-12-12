@@ -1,4 +1,4 @@
-import { MS_PER_DAY, getCurrentTimeInTimezone, getDaysBetween, getTimezoneDateParts } from './time.js';
+import { getCurrentTimeInTimezone, getDaysBetween, getTimezoneDateParts } from './time.js';
 
 const CATEGORY_SEPARATOR_REGEX = /[\/，,\s]+/;
 
@@ -6,24 +6,33 @@ const CATEGORY_SEPARATOR_REGEX = /[\/，,\s]+/;
 // 当汇率接口不可用或缺少特定币种（如 ECB 未收录的 TWD）时使用
 const FALLBACK_RATES = {
   'CNY': 1,
-  'USD': 0.1389,
-  'HKD': 1.087,
-  'TWD': 4.545,
-  'JPY': 21.28,
-  'EUR': 0.1282,
-  'GBP': 0.1099,
-  'KRW': 192.31,
-  'TRY': 5.0
+  'USD': 0.1497,
+  'HKD': 1.1725,
+  'TWD': 4.55,
+  'JPY': 24.13,
+  'EUR': 0.1383,
+  'GBP': 0.1155,
+  'KRW': 198.41,
+  'TRY': 7.665
 };
 
-async function getDynamicRates(env) {
+async function getDynamicRatesWithMeta(env) {
   const CACHE_KEY = 'SYSTEM_EXCHANGE_RATES_V2';
   const CACHE_TTL = 86400000; // 24小时
+  let staleCached = null;
 
   try {
     const cached = await env.SUBSCRIPTIONS_KV.get(CACHE_KEY, { type: 'json' });
-    if (cached && cached.ts && cached.rates && (Date.now() - cached.ts < CACHE_TTL)) {
-      return cached.rates;
+    if (cached && cached.rates && typeof cached.rates === 'object') {
+      staleCached = cached;
+      if (cached.ts && (Date.now() - cached.ts < CACHE_TTL)) {
+        return {
+          rates: cached.rates,
+          source: 'cache',
+          date: cached.date || null,
+          updatedAt: cached.ts
+        };
+      }
     }
     const fetchInit = {};
     try {
@@ -41,20 +50,36 @@ async function getDynamicRates(env) {
         ...(data && data.rates && typeof data.rates === 'object' ? data.rates : {}),
         'CNY': 1
       };
+      const updatedAt = Date.now();
+      const date = data && typeof data.date === 'string' ? data.date : null;
 
       await env.SUBSCRIPTIONS_KV.put(CACHE_KEY, JSON.stringify({
-        ts: Date.now(),
+        ts: updatedAt,
+        date,
         rates: newRates
       }));
 
-      return newRates;
+      return { rates: newRates, source: 'live', date, updatedAt };
     } else {
-      console.warn('[汇率] API 请求失败，使用兜底汇率');
+      console.warn('[汇率] API 请求失败，尝试复用缓存或兜底汇率');
     }
   } catch (error) {
     console.error('[汇率] 获取过程出错:', error);
   }
-  return FALLBACK_RATES;
+  if (staleCached && staleCached.rates) {
+    return {
+      rates: staleCached.rates,
+      source: 'stale-cache',
+      date: staleCached.date || null,
+      updatedAt: staleCached.ts || null
+    };
+  }
+  return { rates: FALLBACK_RATES, source: 'fallback', date: null, updatedAt: null };
+}
+
+async function getDynamicRates(env) {
+  const res = await getDynamicRatesWithMeta(env);
+  return res.rates;
 }
 
 function convertToCNY(amount, currency, rates) {
@@ -139,9 +164,38 @@ function calculateYearlyExpense(subscriptions, timezone, rates) {
   return { amount, monthlyAverage };
 }
 
-function getRecentPayments(subscriptions, timezone) {
+function calculateRecurringExpense(subscriptions, rates) {
+  let monthly = 0;
+  let yearly = 0;
+  let pricedCount = 0;
+  (subscriptions || []).forEach(sub => {
+    if (!sub || !sub.isActive) return;
+    const amountCNY = convertToCNY(sub.amount, sub.currency, rates);
+    if (amountCNY <= 0) return;
+    const rawVal = Number(sub.periodValue);
+    const periodValue = Number.isFinite(rawVal) && rawVal > 0 ? rawVal : 1;
+    const unit = sub.periodUnit || 'month';
+    let subMonthly = 0;
+    let subYearly = 0;
+    if (unit === 'day') {
+      subYearly = (amountCNY / periodValue) * 365.25;
+      subMonthly = subYearly / 12;
+    } else if (unit === 'year') {
+      subYearly = amountCNY / periodValue;
+      subMonthly = subYearly / 12;
+    } else {
+      subMonthly = amountCNY / periodValue;
+      subYearly = subMonthly * 12;
+    }
+    monthly += subMonthly;
+    yearly += subYearly;
+    pricedCount++;
+  });
+  return { monthly, yearly, pricedCount };
+}
+
+function getRecentPayments(subscriptions, timezone, rates) {
   const now = getCurrentTimeInTimezone(timezone);
-  const sevenDaysAgo = new Date(now.getTime() - 7 * MS_PER_DAY);
   const recentPayments = [];
   subscriptions.forEach(sub => {
     const paymentHistory = sub.paymentHistory || [];
@@ -149,11 +203,14 @@ function getRecentPayments(subscriptions, timezone) {
       if (!payment || !payment.amount || payment.amount <= 0) return;
       const paymentDate = new Date(payment.date);
       if (Number.isNaN(paymentDate.getTime())) return;
-      if (paymentDate >= sevenDaysAgo && paymentDate <= now) {
+      const daysAgo = getDaysBetween(paymentDate, now, timezone);
+      if (daysAgo >= 0 && daysAgo <= 7) {
+        const currency = payment.currency || sub.currency || 'CNY';
         recentPayments.push({
           name: sub.name,
-          amount: payment.amount,
-          currency: payment.currency || sub.currency || 'CNY',
+          amount: Number(payment.amount),
+          currency,
+          ...(rates ? { amountCNY: convertToCNY(payment.amount, currency, rates) } : {}),
           customType: sub.customType,
           paymentDate: payment.date,
           note: payment.note
@@ -164,7 +221,7 @@ function getRecentPayments(subscriptions, timezone) {
   return recentPayments.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
 }
 
-function getUpcomingRenewals(subscriptions, timezone) {
+function getUpcomingRenewals(subscriptions, timezone, rates) {
   const now = getCurrentTimeInTimezone(timezone);
   return subscriptions
     .filter(sub => {
@@ -177,10 +234,14 @@ function getUpcomingRenewals(subscriptions, timezone) {
     .map(sub => {
       const renewalDate = new Date(sub.expiryDate);
       const daysUntilRenewal = getDaysBetween(now, renewalDate, timezone);
+      const currency = sub.currency || 'CNY';
+      const numAmt = Number(sub.amount);
+      const amount = Number.isFinite(numAmt) && numAmt > 0 ? numAmt : 0;
       return {
         name: sub.name,
-        amount: sub.amount || 0,
-        currency: sub.currency || 'CNY',
+        amount,
+        currency,
+        ...(rates ? { amountCNY: convertToCNY(amount, currency, rates) } : {}),
         customType: sub.customType,
         renewalDate: sub.expiryDate,
         daysUntilRenewal
@@ -261,9 +322,11 @@ function getExpenseByCategory(subscriptions, timezone, rates) {
 export {
   FALLBACK_RATES,
   getDynamicRates,
+  getDynamicRatesWithMeta,
   convertToCNY,
   calculateMonthlyExpense,
   calculateYearlyExpense,
+  calculateRecurringExpense,
   getRecentPayments,
   getUpcomingRenewals,
   getExpenseByType,

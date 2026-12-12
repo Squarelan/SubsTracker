@@ -591,7 +591,8 @@ function autoRenew(sub, now, timezone, config) {
 
   // 补齐多个周期时，支付金额应反映实际跨越的周期数，否则账目与实际续期不符。
   // 单周期 amount 为 null/0 时维持原值，避免对未设金额的订阅凭空产生账目。
-  const singleAmount = typeof sub.amount === 'number' && sub.amount > 0 ? sub.amount : 0;
+  const rawSingleAmount = Number(sub.amount);
+  const singleAmount = Number.isFinite(rawSingleAmount) && rawSingleAmount > 0 ? rawSingleAmount : 0;
   const totalAmount = singleAmount * periodsAdded;
 
   const paymentRecord = {

@@ -439,6 +439,15 @@ async function updateSubscription(id, subscription, env) {
     };
     const reminderSetting = resolveReminderSetting(reminderSource);
 
+    const resolvedStartDate =
+      subscription.startDate === undefined
+        ? existing.startDate
+        : subscription.startDate === '' || subscription.startDate === null
+          ? null
+          : incomingStartDate
+            ? incomingStartDate.toISOString()
+            : existing.startDate;
+
     const newAmount =
       subscription.amount !== undefined
         ? parseOptionalAmount(subscription.amount)
@@ -452,16 +461,20 @@ async function updateSubscription(id, subscription, env) {
     const amountChanged =
       newAmount !== existing.amount ||
       (subscription.currency !== undefined && newCurrency !== existing.currency);
+    const startDateChanged =
+      subscription.startDate !== undefined && resolvedStartDate && resolvedStartDate !== existing.startDate;
 
-    if (amountChanged && hasInitialPayment) {
+    if (hasInitialPayment && (amountChanged || (startDateChanged && paymentHistory.length === 1))) {
       const idx = paymentHistory.findIndex((p) => p && p.type === 'initial');
       paymentHistory[idx] = {
         ...paymentHistory[idx],
-        amount: newAmount,
-        currency: newCurrency
+        ...(amountChanged ? { amount: newAmount, currency: newCurrency } : {}),
+        ...(startDateChanged && paymentHistory.length === 1
+          ? { date: resolvedStartDate, periodStart: resolvedStartDate }
+          : {})
       };
     } else if (!hasInitialPayment && typeof newAmount === 'number' && newAmount > 0) {
-      const initialDate = existing.startDate || existing.createdAt || new Date().toISOString();
+      const initialDate = resolvedStartDate || existing.createdAt || new Date().toISOString();
       paymentHistory.unshift({
         id: crypto.randomUUID(),
         date: initialDate,
@@ -469,19 +482,10 @@ async function updateSubscription(id, subscription, env) {
         currency: newCurrency,
         type: 'initial',
         note: '初始订阅',
-        periodStart: existing.startDate || initialDate,
-        periodEnd: existing.expiryDate || initialDate
+        periodStart: resolvedStartDate || initialDate,
+        periodEnd: expiryDate.toISOString() || existing.expiryDate || initialDate
       });
     }
-
-    const resolvedStartDate =
-      subscription.startDate === undefined
-        ? existing.startDate
-        : subscription.startDate === '' || subscription.startDate === null
-          ? null
-          : incomingStartDate
-            ? incomingStartDate.toISOString()
-            : existing.startDate;
 
     const resolvedCategory =
       subscription.category === undefined

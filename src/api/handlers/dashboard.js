@@ -10,9 +10,10 @@
  */
 import { getAllSubscriptions } from '../../data/subscriptions.js';
 import {
-  getDynamicRates,
+  getDynamicRatesWithMeta,
   calculateMonthlyExpense,
   calculateYearlyExpense,
+  calculateRecurringExpense,
   getRecentPayments,
   getUpcomingRenewals,
   getExpenseByType,
@@ -101,11 +102,12 @@ async function handleDashboardStats(env, config) {
       console.error('读取调度日志失败:', error);
     }
 
-    const rates = await getDynamicRates(env);
+    const { rates, source: ratesSource, date: ratesDate, updatedAt: ratesUpdatedAt } = await getDynamicRatesWithMeta(env);
     const monthlyExpense = calculateMonthlyExpense(subscriptions, timezone, rates);
     const yearlyExpense = calculateYearlyExpense(subscriptions, timezone, rates);
-    const recentPayments = getRecentPayments(subscriptions, timezone);
-    const upcomingRenewals = getUpcomingRenewals(subscriptions, timezone);
+    const recurringExpense = calculateRecurringExpense(subscriptions, rates);
+    const recentPayments = getRecentPayments(subscriptions, timezone, rates);
+    const upcomingRenewals = getUpcomingRenewals(subscriptions, timezone, rates);
     const expenseByType = getExpenseByType(subscriptions, timezone, rates);
     const expenseByCategory = getExpenseByCategory(subscriptions, timezone, rates);
 
@@ -125,6 +127,12 @@ async function handleDashboardStats(env, config) {
         data: {
           monthlyExpense,
           yearlyExpense,
+          recurringExpense,
+          exchangeRatesMeta: {
+            source: ratesSource,
+            date: ratesDate,
+            updatedAt: ratesUpdatedAt
+          },
           activeSubscriptions: {
             active: activeSubscriptions.length,
             total: subscriptions.length,

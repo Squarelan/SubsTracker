@@ -13,9 +13,13 @@
     .stat-card-value{font-size:1.875rem;font-weight:700;color:var(--text-color);margin-bottom:0.25rem;letter-spacing:-0.02em}
     .stat-card-subtitle{color:var(--tertiary-text-color);font-size:0.8125rem}
     .stat-card-trend{display:inline-flex;align-items:center;gap:0.25rem;font-size:0.8125rem;margin-top:0.5rem;padding:0.2rem 0.55rem;border-radius:9999px;font-weight:500}
-    .stat-card-trend.up{color:var(--online);background:var(--online-soft)}
-    .stat-card-trend.down{color:var(--danger);background:var(--danger-soft)}
+    .stat-card-trend.up{color:var(--danger);background:var(--danger-soft)}
+    .stat-card-trend.down{color:var(--online);background:var(--online-soft)}
+    .stat-card-trend.warn{color:var(--amber);background:var(--amber-soft)}
     .stat-card-trend.flat{color:var(--secondary-text-color);background:var(--fill-1)}
+    .list-item-amount-wrap{text-align:right;flex-shrink:0}
+    .list-item-amount-sub{font-size:0.75rem;color:var(--tertiary-text-color);margin-top:2px;white-space:nowrap}
+    .list-item-amount-muted{font-size:0.875rem;font-weight:500;color:var(--tertiary-text-color);flex-shrink:0;white-space:nowrap}
     .list-item{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.9rem 1rem;border-radius:.5rem;transition:background .15s}
     .list-item:hover{background:var(--hover-bg-color)}
     .list-item:not(:last-child){border-bottom:1px solid var(--divider-color)}
@@ -101,7 +105,7 @@
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
     <div class="mb-5">
       <h2 class="text-2xl font-bold text-gray-800">仪表盘</h2>
-      <p class="text-sm text-gray-500 mt-1">订阅费用和活动概览（统计金额已折合为 CNY）</p>
+      <p id="dashboardRateMeta" class="text-sm text-gray-500 mt-1">订阅费用和活动概览（统计金额已折合为 CNY）</p>
     </div>
 
     <div class="bg-white rounded-lg shadow-md overflow-hidden mb-6">
@@ -422,36 +426,52 @@
           }
         }
 
+        const rateMetaEl = document.getElementById('dashboardRateMeta');
+        if (rateMetaEl && data.exchangeRatesMeta) {
+          const m = data.exchangeRatesMeta;
+          const label = m.source === 'fallback'
+            ? '兜底汇率'
+            : (m.date ? 'ECB 实时汇率 ' + m.date : '实时汇率');
+          rateMetaEl.textContent = '订阅费用和活动概览（折合 CNY · ' + label + '）';
+        }
+
+        const recurring = data.recurringExpense || { monthly: 0, yearly: 0, pricedCount: 0 };
         const trendDir = ['up', 'down', 'flat'].includes(data.monthlyExpense.trendDirection)
           ? data.monthlyExpense.trendDirection
           : 'flat';
         const trendIcon = trendDir === 'up' ? 'up' : trendDir === 'down' ? 'down' : 'right';
         document.getElementById('statsGrid').innerHTML=`
           <div class="stat-card">
-            <div class="stat-card-header">月度支出 (CNY)</div>
+            <div class="stat-card-header">本月实付 (CNY)</div>
             <div class="stat-card-value">¥${(Number(data.monthlyExpense.amount) || 0).toFixed(2)}</div>
-            <div class="stat-card-subtitle">本月折合支出（较上月）</div>
+            <div class="stat-card-subtitle">折合月费: ¥${(Number(recurring.monthly) || 0).toFixed(2)} · 较上月</div>
             <div class="stat-card-trend ${trendDir}">
               <i class="fas fa-arrow-${trendIcon}"></i>
               ${Number(data.monthlyExpense.trend) || 0}%
             </div>
           </div>
           <div class="stat-card">
-            <div class="stat-card-header">年度支出 (CNY)</div>
+            <div class="stat-card-header">本年实付 (CNY)</div>
             <div class="stat-card-value">¥${(Number(data.yearlyExpense.amount) || 0).toFixed(2)}</div>
-            <div class="stat-card-subtitle">月均支出: ¥${(Number(data.yearlyExpense.monthlyAverage) || 0).toFixed(2)}</div>
+            <div class="stat-card-subtitle">月均实付: ¥${(Number(data.yearlyExpense.monthlyAverage) || 0).toFixed(2)}</div>
+            <div class="stat-card-subtitle mt-0.5">活跃年化: ¥${(Number(recurring.yearly) || 0).toFixed(2)}</div>
           </div>
           <div class="stat-card col-span-2 md:col-span-1">
             <div class="stat-card-header">活跃订阅</div>
             <div class="stat-card-value">${Number(data.activeSubscriptions.active) || 0}</div>
-            <div class="stat-card-subtitle">总订阅数: ${Number(data.activeSubscriptions.total) || 0}</div>
-            ${data.activeSubscriptions.expiringSoon>0?`<div class="stat-card-trend down"><i class="fas fa-exclamation-circle"></i>${Number(data.activeSubscriptions.expiringSoon) || 0} 即将到期</div>`:''}
+            <div class="stat-card-subtitle">总订阅数: ${Number(data.activeSubscriptions.total) || 0}${Number(recurring.pricedCount) > 0 ? ' · 计费 ' + Number(recurring.pricedCount) : ''}</div>
+            ${data.activeSubscriptions.expiringSoon>0?`<div class="stat-card-trend warn"><i class="fas fa-exclamation-circle"></i>${Number(data.activeSubscriptions.expiringSoon) || 0} 即将到期</div>`:''}
           </div>
         `;
 
         const rp = document.getElementById('recentPayments');
         rp.innerHTML = data.recentPayments.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">过去7天内没有支付记录</div></div>' :
-        data.recentPayments.map(s => `
+        data.recentPayments.map(s => {
+          const ccy = String(s.currency || 'CNY').toUpperCase();
+          const cnySub = ccy !== 'CNY' && Number(s.amountCNY) > 0
+            ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>`
+            : '';
+          return `
           <div class="list-item">
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
@@ -460,15 +480,24 @@
                 ${s.customType ? `<span class="list-item-badge">${escapeHtml(s.customType)}</span>` : ''}
               </div>
             </div>
-            <div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${(Number(s.amount) || 0).toFixed(2)}</div>
+            <div class="list-item-amount-wrap">
+              <div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${(Number(s.amount) || 0).toFixed(2)}</div>
+              ${cnySub}
+            </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
 
         const ur = document.getElementById('upcomingRenewals');
         ur.innerHTML = data.upcomingRenewals.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">✅</div><div class="empty-state-text">未来7天内没有即将续费的订阅</div></div>' :
         data.upcomingRenewals.map(s => {
           const days = Number(s.daysUntilRenewal) || 0;
           const daysText = days <= 0 ? '今天到期' : `${days} 天后`;
+          const amt = Number(s.amount) || 0;
+          const ccy = String(s.currency || 'CNY').toUpperCase();
+          const amountHtml = amt > 0
+            ? `<div class="list-item-amount-wrap"><div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${amt.toFixed(2)}</div>${ccy !== 'CNY' && Number(s.amountCNY) > 0 ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>` : ''}</div>`
+            : '<div class="list-item-amount-muted">未设金额</div>';
           return `
           <div class="list-item">
             <div class="list-item-content">
@@ -479,7 +508,7 @@
                 ${s.customType ? `<span class="list-item-badge">${escapeHtml(s.customType)}</span>` : ''}
               </div>
             </div>
-            <div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${(Number(s.amount) || 0).toFixed(2)}</div>
+            ${amountHtml}
           </div>
         `;
         }).join('');
