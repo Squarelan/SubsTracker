@@ -272,8 +272,8 @@
                   <input type="text" id="thirdPartyToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新"
                     class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
                   <div class="flex gap-2">
-                    <button type="button" id="generateThirdPartyToken" class="btn-secondary px-3 py-2 rounded-md text-xs font-medium whitespace-nowrap">生成令牌</button>
-                    <button type="button" id="clearThirdPartyToken" class="btn-secondary px-3 py-2 rounded-md text-xs font-medium whitespace-nowrap">清空</button>
+                    <button type="button" id="generateThirdPartyToken" class="btn-info px-3 py-2 text-xs whitespace-nowrap">生成令牌</button>
+                    <button type="button" id="clearThirdPartyToken" class="btn-warning px-3 py-2 text-xs whitespace-nowrap">清空</button>
                   </div>
                 </div>
                 <p id="THIRD_PARTY_API_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
@@ -304,7 +304,7 @@
                 <label for="tgBotToken" class="block text-sm font-medium text-gray-700">Bot Token</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="tgBotToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearTgBotToken" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearTgBotToken" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -321,7 +321,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testTelegramBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testTelegramBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 Telegram 通知
               </button>
             </div>
@@ -333,7 +333,7 @@
               <label for="notifyxApiKey" class="block text-sm font-medium text-gray-700">API Key</label>
               <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                 <input type="text" id="notifyxApiKey" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                <button type="button" id="clearNotifyxApiKey" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                <button type="button" id="clearNotifyxApiKey" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                   <i class="fas fa-eraser mr-2"></i>清空
                 </button>
               </div>
@@ -341,7 +341,7 @@
               <p class="mt-1 text-sm text-gray-500">从 <a href="https://www.notifyx.cn/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">NotifyX平台</a> 获取的 API Key</p>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testNotifyXBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testNotifyXBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 NotifyX 通知
               </button>
             </div>
@@ -354,7 +354,7 @@
                 <label for="webhookUrl" class="block text-sm font-medium text-gray-700">Webhook 通知 URL</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="url" id="webhookUrl" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearWebhookUrl" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearWebhookUrl" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -373,7 +373,7 @@
                 <label for="webhookHeaders" class="block text-sm font-medium text-gray-700">自定义请求头 (JSON格式，可选)</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-start gap-3">
                   <textarea id="webhookHeaders" rows="3" placeholder='留空表示不修改；输入新值将更新' class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"></textarea>
-                  <button type="button" id="clearWebhookHeaders" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearWebhookHeaders" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -387,7 +387,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testWebhookBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testWebhookBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 Webhook 通知
               </button>
             </div>
@@ -400,7 +400,7 @@
                 <label for="wechatbotWebhook" class="block text-sm font-medium text-gray-700">机器人 Webhook URL</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="url" id="wechatbotWebhook" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearWechatbotWebhook" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearWechatbotWebhook" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -429,7 +429,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testWechatBotBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testWechatBotBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 企业微信机器人
               </button>
             </div>
@@ -442,7 +442,7 @@
                 <label for="resendApiKey" class="block text-sm font-medium text-gray-700">Resend API Key</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="resendApiKey" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearResendApiKey" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearResendApiKey" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -466,7 +466,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testEmailBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testEmailBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 邮件通知
               </button>
             </div>
@@ -484,7 +484,7 @@
                 <label for="barkDeviceKey" class="block text-sm font-medium text-gray-700">设备Key</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="barkDeviceKey" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearBarkDeviceKey" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearBarkDeviceKey" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -501,7 +501,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testBarkBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testBarkBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 Bark 通知
               </button>
             </div>
@@ -519,7 +519,7 @@
                 <label for="gotifyAppToken" class="block text-sm font-medium text-gray-700">Application Token</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="gotifyAppToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearGotifyAppToken" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearGotifyAppToken" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -527,7 +527,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testGotifyBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testGotifyBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 Gotify 通知
               </button>
             </div>
@@ -550,7 +550,7 @@
                 <label for="ntfyToken" class="block text-sm font-medium text-gray-700">Access Token（可选）</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="ntfyToken" autocomplete="new-password" placeholder="留空表示不修改；受保护主题时填写" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearNtfyToken" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearNtfyToken" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -558,7 +558,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testNtfyBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testNtfyBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 ntfy 通知
               </button>
             </div>
@@ -571,7 +571,7 @@
                 <label for="serverchanSendKey" class="block text-sm font-medium text-gray-700">SendKey</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="serverchanSendKey" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearServerchanSendKey" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearServerchanSendKey" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -580,7 +580,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testServerchanBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testServerchanBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 Server酱 通知
               </button>
             </div>
@@ -593,7 +593,7 @@
                 <label for="pushplusToken" class="block text-sm font-medium text-gray-700">Token</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="pushplusToken" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearPushplusToken" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearPushplusToken" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -616,7 +616,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testPushplusBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testPushplusBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 PushPlus 通知
               </button>
             </div>
@@ -629,7 +629,7 @@
                 <label for="wpushApikey" class="block text-sm font-medium text-gray-700">API Key</label>
                 <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                   <input type="text" id="wpushApikey" autocomplete="new-password" placeholder="留空表示不修改；输入新值将更新" class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
-                  <button type="button" id="clearWpushApikey" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap">
+                  <button type="button" id="clearWpushApikey" class="btn-warning px-4 py-2 text-sm whitespace-nowrap">
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
@@ -659,7 +659,7 @@
               </div>
             </div>
             <div class="flex justify-end">
-              <button type="button" id="testWpushBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+              <button type="button" id="testWpushBtn" class="btn-info px-4 py-2 text-sm">
                 <i class="fas fa-paper-plane mr-2"></i>测试 WPUSH 通知
               </button>
             </div>
@@ -691,7 +691,7 @@
               <span class="ml-2">包含通知渠道密钥（Token / API Key 等，不含管理员密码）</span>
             </label>
             <p class="text-xs text-yellow-700 mb-3">勾选后请妥善保管 JSON 文件，勿上传公开仓库。</p>
-            <button type="button" id="exportBackupBtn" class="btn-secondary text-white px-4 py-2 rounded-md text-sm font-medium">
+            <button type="button" id="exportBackupBtn" class="btn-info px-4 py-2 text-sm">
               <i class="fas fa-file-download mr-2"></i>下载备份 JSON
             </button>
           </div>
@@ -713,7 +713,7 @@
                 <span class="ml-2">应用备份中的敏感配置（仅当备份含密钥时有效）</span>
               </label>
             </div>
-            <button type="button" id="importBackupBtn" class="btn-warning text-white px-4 py-2 rounded-md text-sm font-medium">
+            <button type="button" id="importBackupBtn" class="btn-warning px-4 py-2 text-sm">
               <i class="fas fa-file-import mr-2"></i>从文件恢复
             </button>
           </div>

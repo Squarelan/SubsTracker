@@ -695,7 +695,7 @@
           </div>
 
           <div class="flex items-start">
-              <button type="button" id="calculateExpiryBtn" class="mt-6 bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-md shadow-sm text-sm font-medium transition-colors flex items-center justify-center h-10 whitespace-nowrap">
+              <button type="button" id="calculateExpiryBtn" class="mt-6 btn-info py-2 px-4 text-sm h-10 whitespace-nowrap">
                 <i class="fas fa-calculator mr-2"></i>自动计算到期日期
               </button>
           </div>
@@ -710,12 +710,12 @@
             </label>
             <div class="flex items-center space-x-2">
               <button type="button" id="reminderRulesPresetBtn"
-                class="text-xs px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-50 text-gray-700">
-                <i class="fas fa-magic"></i> 应用预设(7/3/1/当天)
+                class="btn-secondary text-xs px-3 py-1.5">
+                <i class="fas fa-magic mr-1.5"></i>应用预设(7/3/1/当天)
               </button>
               <button type="button" id="reminderRulesAddBtn"
-                class="text-xs px-2.5 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700">
-                <i class="fas fa-plus"></i> 添加规则
+                class="btn-info text-xs px-3 py-1.5">
+                <i class="fas fa-plus mr-1.5"></i>添加规则
               </button>
             </div>
           </div>
@@ -762,12 +762,12 @@
         <input type="hidden" id="subscriptionId">
 
         <div class="flex justify-end space-x-3 pt-4 border-t border-gray-200">
-          <button type="button" id="cancelBtn" 
-            class="px-5 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 bg-white transition-colors">
+          <button type="button" id="cancelBtn"
+            class="btn-secondary px-5 py-2 text-sm">
             取消
           </button>
-          <button type="submit" 
-            class="btn-primary text-white px-6 py-2 rounded-md text-sm font-medium shadow-md hover:shadow-lg transform active:scale-95 transition-all">
+          <button type="submit"
+            class="btn-primary px-6 py-2 text-sm">
             <i class="fas fa-save mr-2"></i>保存
           </button>
         </div>
@@ -2143,12 +2143,12 @@ const lunarBiz = {
             '' +
             '            <div class="flex justify-end space-x-3 pt-3">' +
             '                <button type="button" onclick="closeRenewFormModal()"' +
-            '                        class="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md">' +
+            '                        class="btn-secondary px-4 py-2 text-sm">' +
             '                    取消' +
             '                </button>' +
             '                <button type="submit" id="confirmRenewBtn"' +
-            '                        class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-md">' +
-            '                    <i class="fas fa-check mr-1"></i>确认续订' +
+            '                        class="btn-success px-4 py-2 text-sm">' +
+            '                    <i class="fas fa-check mr-1.5"></i>确认续订' +
             '                </button>' +
             '            </div>' +
             '        </form>' +
@@ -2365,14 +2365,14 @@ const lunarBiz = {
                                 <div class="text-right">
                                     <div class="text-lg font-bold text-gray-900">${escapeHtml(getCurrencySymbol(payment.currency || subscription.currency))}${Number(payment.amount || 0).toFixed(2)}</div>
                                 </div>
-                                <div class="flex gap-1">
+                                <div class="flex gap-1.5">
                                     <button type="button" data-action="edit-payment" data-sub-id="${safeSubId}" data-payment-id="${safePayId}"
-                                            class="text-blue-600 hover:text-blue-800 px-2 py-1"
+                                            class="ds-row-btn ds-row-btn--accent"
                                             title="编辑">
-                                        <i class="fas fa-edit"></i>
+                                        <i class="fas fa-pen"></i>
                                     </button>
                                     <button type="button" data-action="delete-payment" data-sub-id="${safeSubId}" data-payment-id="${safePayId}"
-                                            class="text-red-600 hover:text-red-800 px-2 py-1"
+                                            class="ds-row-btn ds-row-btn--danger"
                                             title="删除">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
@@ -2414,7 +2414,7 @@ const lunarBiz = {
                     </div>
 
                     <div class="mt-4 flex justify-end">
-                        <button type="button" onclick="closePaymentHistoryModal()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">
+                        <button type="button" onclick="closePaymentHistoryModal()" class="btn-secondary px-4 py-2 text-sm">
                             关闭
                         </button>
                     </div>
@@ -2553,12 +2553,12 @@ const lunarBiz = {
 
                         <div class="flex justify-end space-x-3 pt-3">
                             <button type="button" onclick="closeEditPaymentModal()"
-                                    class="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md">
+                                    class="btn-secondary px-4 py-2 text-sm">
                                 取消
                             </button>
                             <button type="submit" id="confirmEditBtn"
-                                    class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md">
-                                <i class="fas fa-check mr-1"></i>保存
+                                    class="btn-primary px-4 py-2 text-sm">
+                                <i class="fas fa-check mr-1.5"></i>保存
                             </button>
                         </div>
                     </form>

@@ -606,60 +606,77 @@
   html.dark .loading-skeleton { background: linear-gradient(90deg, var(--fill-1) 25%, var(--fill-2) 50%, var(--fill-1) 75%); }
 
   /* === DStatus 风格统一按钮 === */
+  .btn-primary, .btn-secondary, .btn-success, .btn-warning, .btn-danger, .btn-info, .btn-clone, .btn-history {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: .5rem !important;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s, filter .15s;
+  }
+  .btn-primary.hidden, .btn-secondary.hidden, .btn-success.hidden, .btn-warning.hidden,
+  .btn-danger.hidden, .btn-info.hidden, .btn-clone.hidden, .btn-history.hidden {
+    display: none !important;
+  }
+  .btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled),
+  .btn-success:active:not(:disabled), .btn-warning:active:not(:disabled),
+  .btn-danger:active:not(:disabled), .btn-info:active:not(:disabled),
+  .btn-clone:active:not(:disabled), .btn-history:active:not(:disabled) {
+    transform: scale(.98);
+  }
+  .btn-primary:disabled, .btn-secondary:disabled, .btn-success:disabled,
+  .btn-warning:disabled, .btn-danger:disabled, .btn-info:disabled,
+  .btn-clone:disabled, .btn-history:disabled {
+    opacity: .52;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
   .btn-primary {
-    background: var(--accent-color) !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent-color) 88%, #ffffff), var(--accent-color)) !important;
     color: #fff !important;
-    border: 1px solid transparent;
-    border-radius: .5rem;
-    transition: opacity .15s, transform .1s, box-shadow .15s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
+    border: 1px solid color-mix(in srgb, var(--accent-color) 76%, #ffffff) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 4px 12px -4px color-mix(in srgb, var(--accent-color) 48%, transparent) !important;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, .14);
   }
-  .btn-primary:hover { opacity: .9; transform: translateY(-1px); }
+  .btn-primary:hover {
+    filter: brightness(1.07);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .22), 0 6px 16px -4px color-mix(in srgb, var(--accent-color) 58%, transparent) !important;
+  }
   .btn-secondary {
-    background: var(--fill-2) !important;
+    background: var(--fill-1) !important;
     color: var(--text-color) !important;
-    border: 1px solid var(--border-color);
-    border-radius: .5rem;
-    transition: background-color .15s, transform .1s;
-    box-shadow: none;
+    border: 1px solid var(--border-color) !important;
+    box-shadow: none !important;
   }
-  .btn-secondary:hover { background: var(--hover-bg-color) !important; transform: translateY(-1px); }
-  .btn-success {
-    background: #10b981 !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
+  .btn-secondary:hover {
+    background: var(--hover-bg-color) !important;
+    border-color: var(--border-hover-color) !important;
   }
-  .btn-success:hover { opacity: .9; transform: translateY(-1px); }
-  .btn-warning {
-    background: #f59e0b !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
+  .btn-success, .btn-warning, .btn-danger, .btn-info, .btn-clone, .btn-history {
+    background: color-mix(in srgb, var(--btn-c) 12%, transparent) !important;
+    color: var(--btn-c) !important;
+    border: 1px solid color-mix(in srgb, var(--btn-c) 32%, transparent) !important;
+    box-shadow: none !important;
   }
-  .btn-warning:hover { opacity: .9; transform: translateY(-1px); }
-  .btn-danger {
-    background: #ef4444 !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
+  .btn-success:hover, .btn-warning:hover, .btn-danger:hover,
+  .btn-info:hover, .btn-clone:hover, .btn-history:hover {
+    background: color-mix(in srgb, var(--btn-c) 22%, transparent) !important;
+    border-color: color-mix(in srgb, var(--btn-c) 54%, transparent) !important;
   }
-  .btn-danger:hover { opacity: .9; transform: translateY(-1px); }
-  .btn-info {
-    background: #3b82f6 !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
-  }
-  .btn-info:hover { opacity: .9; transform: translateY(-1px); }
-  .btn-clone {
-    background: #14b8a6 !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
-  }
-  .btn-clone:hover { opacity: .9; transform: translateY(-1px); }
-  .btn-history {
-    background: #8b5cf6 !important; color: #fff !important;
-    border-radius: .5rem; transition: opacity .15s, transform .1s;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
-  }
-  .btn-history:hover { opacity: .9; transform: translateY(-1px); }
+  .btn-info    { --btn-c: #2563eb; }
+  .btn-success { --btn-c: #059669; }
+  .btn-warning { --btn-c: #d97706; }
+  .btn-danger  { --btn-c: #dc2626; }
+  .btn-clone   { --btn-c: #0d9488; }
+  .btn-history { --btn-c: #7c3aed; }
+  html.dark .btn-info    { --btn-c: #60a5fa; }
+  html.dark .btn-success { --btn-c: #34d399; }
+  html.dark .btn-warning { --btn-c: #fbbf24; }
+  html.dark .btn-danger  { --btn-c: #f87171; }
+  html.dark .btn-clone   { --btn-c: #2dd4bf; }
+  html.dark .btn-history { --btn-c: #a78bfa; }
 
   /* === DStatus 列表状态胶囊、标签与极简操作按钮 === */
   .ds-pill {
