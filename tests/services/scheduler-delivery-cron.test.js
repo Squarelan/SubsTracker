@@ -87,7 +87,34 @@ describe('real Cron delivery with SQLite coordination', () => {
     expect(saved.receipts.webhook.attempts).toBe(1);
     expect(saved.receipts.serverchan.attempts).toBe(2);
     const [latest] = await getRecent(testEnv, 1);
-    expect(latest.matchedCount).toBe(0);
+    expect(latest.dedupedCount).toBe(latest.matchedCount);
+    expect(latest.sendResult).toEqual({ attempted: 1, successCount: 1, failedCount: 0 });
+  });
+
+  it('retries failed channel outside NOTIFICATION_HOURS before midnight autoRenew cancels it', async () => {
+    vi.setSystemTime(new Date('2026-05-24T12:00:34.000Z')); // Asia/Shanghai 20:00:34 (last window)
+    await fixture({
+      expiry: '2026-05-24T00:00:00.000Z',
+      rule: { type: 'on_expiry', value: 0, unit: 'days' },
+      config: { TIMEZONE: 'Asia/Shanghai', NOTIFICATION_HOURS: ['10', '16', '20'] }
+    });
+    const sub = await subRepo.getById(testEnv, 'cron-sub');
+    await subRepo.save(testEnv, { ...sub, autoRenew: true, periodValue: 1, periodUnit: 'month' });
+
+    await tick();
+    expect(deliveries.filter((item) => item.channel === 'webhook')).toHaveLength(1);
+    expect(deliveries.filter((item) => item.channel === 'serverchan')).toHaveLength(1);
+
+    // 21:00 Asia/Shanghai is outside NOTIFICATION_HOURS, but pending retry must still execute
+    recovered = true;
+    vi.setSystemTime(new Date('2026-05-24T13:00:34.000Z'));
+    await tick();
+
+    expect(deliveries.filter((item) => item.channel === 'webhook')).toHaveLength(1);
+    expect(deliveries.filter((item) => item.channel === 'serverchan')).toHaveLength(2);
+    expect(await createDeliveryJobsRepository(testEnv).pending()).toHaveLength(0);
+    const [latest] = await getRecent(testEnv, 1);
+    expect(latest.inWindow).toBe(false);
     expect(latest.sendResult).toEqual({ attempted: 1, successCount: 1, failedCount: 0 });
   });
 
@@ -179,7 +206,7 @@ describe('real Cron delivery with SQLite coordination', () => {
       expect(saved.receipts.webhook.attempts).toBe(1);
       expect(saved.receipts.serverchan.attempts).toBe(2);
       const [latest] = await getRecent(testEnv, 1);
-      expect(latest.matchedCount).toBe(0);
+      expect(latest.dedupedCount).toBe(latest.matchedCount);
       expect(latest.sendResult).toEqual({ attempted: 1, successCount: 1, failedCount: 0 });
     }
   );

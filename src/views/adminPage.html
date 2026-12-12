@@ -735,10 +735,8 @@
             <!-- 规则行由 JS 注入 -->
           </div>
           <p class="mt-2 text-xs text-gray-500 leading-relaxed">
-            <strong class="text-gray-600">触发语义（精确匹配）：</strong>
-            「到期前 N 天」仅在剩余天数<strong>正好等于 N</strong> 时发送一次，不会在第 N-1…1 天自动连发。
-            若希望 7/3/1 天都提醒，请添加多条规则（可用上方预设）。
-            类型：到期前 = 精确日/小时；到期当天；到期后 = 每 X 小时重复直到续费/手动确认。
+            <strong class="text-gray-600">触发语义：</strong>
+            「到期前 N 天」在剩余天数落在 <strong>0～N 天</strong>区间内每天最多提醒一次（同一天内不会重复）；「到期前 N 小时」在进入提前 N 小时区间后触发一次；「到期当天」仅在当天触发；「到期后」按间隔重复直到续费或手动确认。
           </p>
           <!-- 兜底字段：旧调度器路径需要这两个值；当 reminderRules 为空时仍生效 -->
           <input type="hidden" id="reminderUnit" value="day">
@@ -2716,9 +2714,12 @@ const lunarBiz = {
       }
     }
 
+    let startDatePickerInstance = null;
+    let expiryDatePickerInstance = null;
+
     function closeSubscriptionModal() {
-      if (window.startDatePicker && typeof window.startDatePicker.hide === 'function') window.startDatePicker.hide();
-      if (window.expiryDatePicker && typeof window.expiryDatePicker.hide === 'function') window.expiryDatePicker.hide();
+      if (startDatePickerInstance && typeof startDatePickerInstance.hide === 'function') startDatePickerInstance.hide();
+      if (expiryDatePickerInstance && typeof expiryDatePickerInstance.hide === 'function') expiryDatePickerInstance.hide();
       document.getElementById('subscriptionModal').classList.add('hidden');
       syncBodyScrollLock();
     }
@@ -3464,25 +3465,25 @@ const lunarBiz = {
           element.addEventListener('change', calculateExpiryDate);
         }
       });
-      // 初始化或同步日期选择器（同步复用，避免 setTimeout 竞态泄漏）
+      // 初始化或同步日期选择器（使用脚本局部变量，避免与同名 HTML id 的 window 全局属性撞名）
       try {
-        if (!window.startDatePicker) {
-          window.startDatePicker = new CustomDatePicker(
+        if (!startDatePickerInstance) {
+          startDatePickerInstance = new CustomDatePicker(
             'startDate', 'startDatePicker', 'startDateCalendar', 
             'startDateMonth', 'startDateYear', 'startDatePrevMonth', 'startDateNextMonth'
           );
         } else {
-          window.startDatePicker.hide();
-          window.startDatePicker.syncFromInputValue({ silent: true });
+          startDatePickerInstance.hide();
+          startDatePickerInstance.syncFromInputValue({ silent: true });
         }
-        if (!window.expiryDatePicker) {
-          window.expiryDatePicker = new CustomDatePicker(
+        if (!expiryDatePickerInstance) {
+          expiryDatePickerInstance = new CustomDatePicker(
             'expiryDate', 'expiryDatePicker', 'expiryDateCalendar', 
             'expiryDateMonth', 'expiryDateYear', 'expiryDatePrevMonth', 'expiryDateNextMonth'
           );
         } else {
-          window.expiryDatePicker.hide();
-          window.expiryDatePicker.syncFromInputValue({ silent: true });
+          expiryDatePickerInstance.hide();
+          expiryDatePickerInstance.syncFromInputValue({ silent: true });
         }
       } catch (error) {
         console.error('初始化日期选择器失败:', error);
@@ -3535,8 +3536,8 @@ const lunarBiz = {
         debugLog('solar expiry calculated:', { startDateStr, nextStr, endOfMonth });
       }
 
-      if (window.expiryDatePicker) {
-        window.expiryDatePicker.syncFromInputValue({ silent: true });
+      if (expiryDatePickerInstance) {
+        expiryDatePickerInstance.syncFromInputValue({ silent: true });
       }
 
       updateLunarDisplay('startDate', 'startDateLunar');

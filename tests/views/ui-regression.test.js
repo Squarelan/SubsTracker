@@ -55,6 +55,16 @@ describe('全部视图内联脚本语法校验', () => {
       }
     });
 
+    it(`${name} 不存在 window.<id> 与 HTML id/name 全局命名冲突`, () => {
+      const domIds = new Set([
+        ...[...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]),
+        ...[...html.matchAll(/\bname=["']([^"']+)["']/g)].map((m) => m[1])
+      ]);
+      const winProps = [...html.matchAll(/\bwindow\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1]);
+      const collisions = [...new Set(winProps.filter((prop) => domIds.has(prop)))];
+      expect(collisions).toEqual([]);
+    });
+
     it(`${name} 已注入主题资源且未残留 \${themeResources} 占位符`, () => {
       expect(html).not.toContain('${themeResources}');
       expect(html).toContain('html.dark body.bg-gray-100');

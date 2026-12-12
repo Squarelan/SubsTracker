@@ -115,7 +115,7 @@ async function handleSubscriptions(request, env, path) {
           const incoming = Array.isArray(subscription.reminderRules)
             ? subscription.reminderRules
             : null;
-          const rules = incoming && incoming.length > 0
+          const rules = incoming !== null
             ? incoming.map(remindersRepo.normalizeRule)
             : remindersRepo.defaultPresetRules();
           await remindersRepo.replaceForSubscription(env, result.subscription.id, rules);

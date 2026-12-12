@@ -72,6 +72,15 @@ describe('日级去重与成功后占位', () => {
     const second = await checkExpiringSubscriptions(env);
     expect(second.dedupedCount).toBeGreaterThanOrEqual(1);
     expect(second.sentCount).toBe(0);
+
+    // 临期区间内的后续自然日（如剩 2 天、当天）每天仍可提醒一次
+    vi.setSystemTime(new Date('2026-06-06T08:00:00Z'));
+    const dayTwoLeft = await checkExpiringSubscriptions(env);
+    expect(dayTwoLeft.sentCount).toBe(1);
+
+    vi.setSystemTime(new Date('2026-06-08T08:00:00Z'));
+    const expiryDay = await checkExpiringSubscriptions(env);
+    expect(expiryDay.sentCount).toBe(1);
   });
 
   it('发送全失败不写成功 dedupe，退避后在下个小时重试持久化任务', async () => {

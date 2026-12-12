@@ -44,8 +44,9 @@ describe('before_expiry / days', () => {
   const cases = [
     [7, 7, true, '到期前 7 天命中 value=7'],
     [7, 8, false, '到期前 8 天不命中 value=7'],
-    [7, 6, false, '到期前 6 天不命中 value=7'],
-    [7, 0, false, '到期当天不命中 value=7（要 on_expiry 类型）'],
+    [7, 6, true, '到期前 6 天落在 [0, 7] 区间命中 value=7'],
+    [7, 2, true, '到期前 2 天落在 [0, 7] 区间命中 value=7'],
+    [7, 0, true, '到期当天落在 [0, 7] 区间命中 value=7'],
     [7, -1, false, '已过期 1 天不命中 before_expiry'],
     [3, 3, true, '到期前 3 天命中 value=3'],
     [1, 1, true, '到期前 1 天命中 value=1'],
@@ -66,15 +67,18 @@ describe('before_expiry / hours', () => {
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 12 }).fire).toBe(true);
   });
 
-  it('value=12, hoursDiff=11 → 不命中（精确匹配）', () => {
+  it('value=12, hoursDiff=11 → 命中（区间 [0, 12] 避免跳过通知时段）', () => {
     const r = rule({ type: 'before_expiry', value: 12, unit: 'hours' });
-    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 11 }).fire).toBe(false);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 11 }).fire).toBe(true);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 13 }).fire).toBe(false);
   });
 
-  it('value=0 hours, 0<=hoursDiff<1 → 命中', () => {
+  it('value=0 hours, 含 15 分钟 Cron 抖动宽容度 → 命中', () => {
     const r = rule({ type: 'before_expiry', value: 0, unit: 'hours' });
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 0.5 }).fire).toBe(true);
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 0 }).fire).toBe(true);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: -0.01 }).fire).toBe(true);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: -0.5 }).fire).toBe(false);
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 1 }).fire).toBe(false);
   });
 

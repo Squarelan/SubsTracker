@@ -82,6 +82,23 @@ describe('PUT /api/subscriptions/:id + reminderRules', () => {
     expect(sub.name).toBe('X2');
   });
 
+  it('新建时显式传 reminderRules: [] 保持静音，不强行写入默认预设', async () => {
+    const cookie = await loginCookie();
+    const create = await app.request(
+      '/api/subscriptions',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ name: 'MutedNew', expiryDate: '2026-12-01', reminderRules: [] })
+      },
+      env
+    );
+    expect(create.status).toBe(201);
+    const { subscription } = await create.json();
+    const rules = await remindersRepo.listForSubscriptionRaw(env, subscription.id);
+    expect(rules).toEqual([]);
+  });
+
   it('非法 JSON → 400', async () => {
     const cookie = await loginCookie();
     const res = await app.request(

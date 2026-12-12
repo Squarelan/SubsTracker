@@ -103,7 +103,7 @@ describe('persisted notification delivery behavior', () => {
     vi.setSystemTime(new Date('2026-05-24T09:00:00.000Z'));
     const retry = await checkExpiringSubscriptions(developmentEnv());
 
-    expect(retry.matchedCount).toBe(0);
+    expect(retry.dedupedCount).toBe(retry.matchedCount);
     expect(deliveries.filter((item) => item.channel === 'webhook')).toHaveLength(1);
     expect(deliveries.filter((item) => item.channel === 'serverchan')).toHaveLength(2);
     expect(retry.sentCount).toBe(1);
@@ -131,7 +131,7 @@ describe('persisted notification delivery behavior', () => {
     expect(serverDeliveries[1].body).toEqual(original);
     expect(deliveries.filter((item) => item.channel === 'webhook')).toHaveLength(1);
     const [latest] = await getRecent(env, 1);
-    expect(latest.matchedCount).toBe(0);
+    expect(latest.dedupedCount).toBe(latest.matchedCount);
     expect(latest.sentCount).toBe(1);
   });
 

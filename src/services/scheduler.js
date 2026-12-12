@@ -231,7 +231,7 @@ export async function checkExpiringSubscriptions(env) {
       }
     }
     const sendResult = { attempted: 0, successCount: 0, failedCount: 0 };
-    if (!inWindow) {
+    if (!inWindow && validPending.length === 0) {
       return await schedulerLogsRepo.writeLog(env, {
         startedAt: startedAtIso,
         finishedAt: new Date().toISOString(),
@@ -251,88 +251,110 @@ export async function checkExpiringSubscriptions(env) {
       });
     }
 
-    // 显式 [] 保持静音，只有缺失的规则 key 才回退 legacy。
-    const rulesList = await Promise.all(activeEvaluated.map(({ sub }) => loadRules(sub)));
-    const candidates = [];
-    for (let i = 0; i < activeEvaluated.length; i++) {
-      const { sub: subscription, daysDiff, hoursDiff } = activeEvaluated[i];
-      const expiryCycle = new Date(subscription.expiryDate).toISOString();
-      for (const rule of rulesList[i]) {
-        if (rule.type === 'after_expiry' && rule.repeatUntil === 'acknowledged' && rule.acknowledgedAt) continue;
-        // 由持久化 occurrence 历史控制 after_expiry 的触发间隔，
-        // 不依赖可能过时的 KV lastFire，也不会为每小时的失败另建任务。
-        const lastFireAtIso = rule.type === 'after_expiry' && daysDiff < 0
-          ? (await deliveryJobs.lastFire(subscription.id, rule.id, expiryCycle)) || undefined
-          : undefined;
-        if (!shouldFire(rule, { daysDiff, hoursDiff, nowIso: now.utc.toISOString(), lastFireAtIso }).fire) continue;
-        matchedCount++;
-        if (rule.type === 'after_expiry' && validPending.some((job) => job.occurrences.some((item) =>
-          item.subId === subscription.id && item.ruleId === rule.id && item.expiryCycle === expiryCycle
-        ))) {
-          dedupedCount++;
-          continue;
-        }
-        candidates.push({ sub: subscription, rule, daysDiff, hoursDiff, expiryCycle });
-      }
-    }
-
-    const nowParts = { ...now.parts, hourString: now.hourString };
-    const checked = await Promise.all(candidates.map(async (candidate) => {
-      const fingerprint = ruleFingerprint(candidate.rule);
-      const trigger = candidate.rule.type === 'after_expiry'
-        ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}` : fingerprint;
-      const occurrence = {
-        subId: candidate.sub.id,
-        subName: candidate.sub.name,
-        ruleId: candidate.rule.id,
-        expiryCycle: candidate.expiryCycle,
-        trigger,
-        ruleFingerprint: fingerprint,
-        ruleType: candidate.rule.type,
-        ruleValue: candidate.rule.value,
-        daysDiff: candidate.daysDiff,
-        snapshot: notificationSnapshot(candidate.sub, candidate.rule, candidate.daysDiff, candidate.hoursDiff),
-        dedupeKey: `notify_dedupe:${candidate.sub.id}:${candidate.rule.id}:${buildDedupeBucket(candidate.rule, nowParts)}`
-      };
-      occurrence.id = await buildOccurrenceId(occurrence);
-      return { ...candidate, occurrence };
-    }));
-    const owners = await deliveryJobs.lookup(checked.map((item) => item.occurrence.id));
-    let ready = checked.filter((item) => {
-      if (owners[item.occurrence.id]) { dedupedCount++; return false; }
-      return true;
-    });
-    ready.sort((a, b) => a.daysDiff - b.daysDiff);
-
     const jobsToAttempt = [...validPending];
-    // 原子 enqueue 可能与另一次 Cron 的聚合成员相交。只对未被占用的
-    // 剩余成员重新格式化，避免旧成功成员被夹带到另一条聚合通知中。
-    // 每次冲突都移除至少一个成员，因此循环有界。
-    while (ready.length && enabledChannels.length) {
-      const primary = ready[0];
-      const enrichedSubs = ready.map((candidate) => candidate.occurrence.snapshot);
-      const queued = await deliveryJobs.enqueue({
-        id: crypto.randomUUID(),
-        payload: { title: '订阅到期/续费提醒', content: formatNotificationContent(enrichedSubs, config) },
-        metadata: {
-          tags: enrichedSubs.map((sub) => sub.name),
-          daysRemaining: primary.daysDiff,
-          ruleType: primary.rule.type,
-          ruleValue: primary.rule.value
-        },
-        renderConfig: { TIMEZONE: timezone, SHOW_LUNAR: config.SHOW_LUNAR === true },
-        occurrences: ready.map((item) => item.occurrence),
-        channels: enabledChannels
-      }, nowMs);
-      if (queued.created) {
-        jobsToAttempt.push(queued.job);
-        break;
+    if (inWindow) {
+      // 显式 [] 保持静音，只有缺失的规则 key 才回退 legacy。
+      const rulesList = await Promise.all(activeEvaluated.map(({ sub }) => loadRules(sub)));
+      const candidates = [];
+      for (let i = 0; i < activeEvaluated.length; i++) {
+        const { sub: subscription, daysDiff, hoursDiff } = activeEvaluated[i];
+        const expiryCycle = new Date(subscription.expiryDate).toISOString();
+        const matchedNonAfter = [];
+        const matchedAfter = [];
+        for (const rule of rulesList[i]) {
+          if (rule.type === 'after_expiry' && rule.repeatUntil === 'acknowledged' && rule.acknowledgedAt) continue;
+          // 由持久化 occurrence 历史控制 after_expiry 的触发间隔，
+          // 不依赖可能过时的 KV lastFire，也不会为每小时的失败另建任务。
+          const lastFireAtIso = rule.type === 'after_expiry' && daysDiff < 0
+            ? (await deliveryJobs.lastFire(subscription.id, rule.id, expiryCycle)) || undefined
+            : undefined;
+          if (!shouldFire(rule, { daysDiff, hoursDiff, nowIso: now.utc.toISOString(), lastFireAtIso }).fire) continue;
+          if (rule.type === 'after_expiry') matchedAfter.push(rule);
+          else matchedNonAfter.push(rule);
+        }
+        // 多条区间规则同时命中同一订阅（如预设 7/3/1/当天）时，只取最紧的一条，避免同条通知重复列出。
+        const selectedRules = [...matchedAfter];
+        if (matchedNonAfter.length > 0) {
+          matchedNonAfter.sort((a, b) => {
+            const rank = (r) => r.type === 'on_expiry' ? 0 : (Number(r.value) || 0) * (r.unit === 'hours' ? 1 : 24);
+            return rank(a) - rank(b);
+          });
+          selectedRules.push(matchedNonAfter[0]);
+        }
+        for (const rule of selectedRules) {
+          matchedCount++;
+          const hasPendingSameRule = validPending.some((job) => job.occurrences.some((item) =>
+            item.subId === subscription.id && item.ruleId === rule.id && item.expiryCycle === expiryCycle
+          ));
+          if (hasPendingSameRule) {
+            dedupedCount++;
+            continue;
+          }
+          candidates.push({ sub: subscription, rule, daysDiff, hoursDiff, expiryCycle });
+        }
       }
-      const conflicts = new Set(queued.conflicts);
-      const remaining = ready.filter((item) => !conflicts.has(item.occurrence.id));
-      if (remaining.length === ready.length) throw new Error('DELIVERY_COORDINATOR returned an invalid enqueue conflict');
-      dedupedCount += ready.length - remaining.length;
-      ready = remaining;
+
+      const nowParts = { ...now.parts, hourString: now.hourString };
+      const localYmd = `${nowParts.year}${String(nowParts.month).padStart(2, '0')}${String(nowParts.day).padStart(2, '0')}`;
+      const checked = await Promise.all(candidates.map(async (candidate) => {
+        const fingerprint = ruleFingerprint(candidate.rule);
+        const trigger = candidate.rule.type === 'after_expiry'
+          ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}`
+          : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0)
+            ? `${fingerprint}:${localYmd}`
+            : fingerprint;
+        const occurrence = {
+          subId: candidate.sub.id,
+          subName: candidate.sub.name,
+          ruleId: candidate.rule.id,
+          expiryCycle: candidate.expiryCycle,
+          trigger,
+          ruleFingerprint: fingerprint,
+          ruleType: candidate.rule.type,
+          ruleValue: candidate.rule.value,
+          daysDiff: candidate.daysDiff,
+          snapshot: notificationSnapshot(candidate.sub, candidate.rule, candidate.daysDiff, candidate.hoursDiff),
+          dedupeKey: `notify_dedupe:${candidate.sub.id}:${candidate.rule.id}:${buildDedupeBucket(candidate.rule, nowParts)}`
+        };
+        occurrence.id = await buildOccurrenceId(occurrence);
+        return { ...candidate, occurrence };
+      }));
+      const owners = await deliveryJobs.lookup(checked.map((item) => item.occurrence.id));
+      let ready = checked.filter((item) => {
+        if (owners[item.occurrence.id]) { dedupedCount++; return false; }
+        return true;
+      });
+      ready.sort((a, b) => a.daysDiff - b.daysDiff);
+
+      // 原子 enqueue 可能与另一次 Cron 的聚合成员相交。只对未被占用的
+      // 剩余成员重新格式化，避免旧成功成员被夹带到另一条聚合通知中。
+      // 每次冲突都移除至少一个成员，因此循环有界。
+      while (ready.length && enabledChannels.length) {
+        const primary = ready[0];
+        const enrichedSubs = ready.map((candidate) => candidate.occurrence.snapshot);
+        const queued = await deliveryJobs.enqueue({
+          id: crypto.randomUUID(),
+          payload: { title: '订阅到期/续费提醒', content: formatNotificationContent(enrichedSubs, config) },
+          metadata: {
+            tags: enrichedSubs.map((sub) => sub.name),
+            daysRemaining: primary.daysDiff,
+            ruleType: primary.rule.type,
+            ruleValue: primary.rule.value
+          },
+          renderConfig: { TIMEZONE: timezone, SHOW_LUNAR: config.SHOW_LUNAR === true },
+          occurrences: ready.map((item) => item.occurrence),
+          channels: enabledChannels
+        }, nowMs);
+        if (queued.created) {
+          jobsToAttempt.push(queued.job);
+          break;
+        }
+        const conflicts = new Set(queued.conflicts);
+        const remaining = ready.filter((item) => !conflicts.has(item.occurrence.id));
+        if (remaining.length === ready.length) throw new Error('DELIVERY_COORDINATOR returned an invalid enqueue conflict');
+        dedupedCount += ready.length - remaining.length;
+        ready = remaining;
+      }
     }
 
     const channelResults = {};
@@ -429,7 +451,7 @@ export async function checkExpiringSubscriptions(env) {
       timezone,
       currentHour: now.hourString,
       configuredHours: normalizedHours,
-      inWindow: true,
+      inWindow,
       checkedCount: activeCount,
       matchedCount,
       dedupedCount,
