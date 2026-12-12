@@ -111,7 +111,9 @@ function formatNotificationContent(subscriptions, config) {
       : (reminderSetting?.unit === 'hour' ? '（小时级提醒）' : '');
     const reminderText = sub.matchedReminderRule
       ? `提醒策略: ${formatMatchedReminderRule(sub.matchedReminderRule)}`
-      : `提醒策略: 提前 ${reminderSetting.value} ${reminderSetting.unit === 'hour' ? '小时' : '天'}${reminderSuffix}`;
+      : (sub.reminderRulesSummary
+          ? `提醒策略: ${sub.reminderRulesSummary}`
+          : `提醒策略: 提前 ${reminderSetting.value} ${reminderSetting.unit === 'hour' ? '小时' : '天'}${reminderSuffix}`);
 
     const calendarType = sub.useLunar ? '农历' : '公历';
     const autoRenewText = sub.autoRenew ? '是' : '否';

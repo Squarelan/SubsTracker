@@ -2,7 +2,7 @@
 /**
  * PUT 订阅时 body.reminderRules 应写入并同步 legacy
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // @ts-ignore
 import { env } from 'cloudflare:test';
 import app from '../../src/app.js';
@@ -121,5 +121,59 @@ describe('PUT /api/subscriptions/:id + reminderRules', () => {
       env
     );
     expect(res.status).toBe(404);
+  });
+
+  it('POST /api/subscriptions/:id/test-notify 复用统一通知模板（含状态 emoji、TG 加粗与提醒策略）', async () => {
+    const cookie = await loginCookie();
+    const current = JSON.parse((await env.SUBSCRIPTIONS_KV.get('config')) || '{}');
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        ...current,
+        ENABLED_NOTIFIERS: ['telegram'],
+        TG_BOT_TOKEN: 'BOT',
+        TG_CHAT_ID: 'CHAT'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'sub-test-notify',
+      name: 'Talkatone号码保号',
+      customType: '号码',
+      category: '社交',
+      periodValue: 1,
+      periodUnit: 'month',
+      expiryDate: new Date(Date.now() + 2 * 86400 * 1000).toISOString(),
+      isActive: true,
+      autoRenew: true
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-test-notify', [
+      remindersRepo.normalizeRule({ type: 'before_expiry', value: 7, unit: 'days', matchMode: 'range' })
+    ]);
+
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return new Response(JSON.stringify({ ok: true, result: {} }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+
+    try {
+      const res = await app.request(
+        '/api/subscriptions/sub-test-notify/test-notify',
+        { method: 'POST', headers: { Cookie: cookie } },
+        env
+      );
+      expect(res.status).toBe(200);
+      expect(captured).toHaveLength(1);
+      expect(captured[0].parse_mode).toBe('MarkdownV2');
+      expect(captured[0].text).toContain('📅 *Talkatone号码保号*');
+      expect(captured[0].text).not.toContain('\\*\\*');
+      expect(captured[0].text).toContain('提醒策略: 提前 7 天');
+      expect(captured[0].text).toContain('到期状态:');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
