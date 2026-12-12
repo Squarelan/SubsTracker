@@ -26,11 +26,11 @@
 
 | 订阅列表（桌面端 · 深色模式） | 数据仪表盘（双口径账单 + 实时汇率） |
 | :---: | :---: |
-| ![订阅列表](docs/screenshots/admin-dark.png) | ![数据仪表盘](docs/screenshots/dashboard-dark.png) |
+| ![订阅列表](assets/screenshots/admin-dark.png) | ![数据仪表盘](assets/screenshots/dashboard-dark.png) |
 
 | 编辑订阅（四则运算 + 自定义规则模版） | 移动端卡片视图（自适应深色） |
 | :---: | :---: |
-| ![编辑订阅弹窗](docs/screenshots/modal-dark.png) | <img src="docs/screenshots/mobile-dark.png" alt="移动端订阅列表" width="260" /> |
+| ![编辑订阅弹窗](assets/screenshots/modal-dark.png) | <img src="assets/screenshots/mobile-dark.png" alt="移动端订阅列表" width="260" /> |
 
 ---
 
