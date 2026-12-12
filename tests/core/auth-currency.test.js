@@ -97,9 +97,10 @@ describe('getDynamicRates', () => {
 
   it('缓存过期且接口失败时优先复用过期缓存而非回退硬编码兜底', async () => {
     await env.SUBSCRIPTIONS_KV.put(
-      'SYSTEM_EXCHANGE_RATES_V2',
+      'SYSTEM_EXCHANGE_RATES_V3',
       JSON.stringify({
         ts: Date.now() - 25 * 3600 * 1000,
+        provider: 'open.er-api',
         date: '2026-12-10',
         rates: { CNY: 1, USD: 0.148, JPY: 24.5 }
       })
@@ -109,6 +110,46 @@ describe('getDynamicRates', () => {
     expect(res.source).toBe('stale-cache');
     expect(res.date).toBe('2026-12-10');
     expect(res.rates.JPY).toBe(24.5);
+  });
+
+  it('主源 open.er-api 成功时解析 TWD 与更新日期；主源失败自动切换备源 frankfurter', async () => {
+    vi.stubGlobal('fetch', async (url) => {
+      if (String(url).includes('open.er-api.com')) {
+        return {
+          ok: true,
+          json: async () => ({
+            result: 'success',
+            time_last_update_utc: 'Sat, 12 Dec 2026 00:02:32 +0000',
+            rates: { CNY: 1, TWD: 4.9505, JPY: 24.12 }
+          })
+        };
+      }
+      return { ok: false, status: 500 };
+    });
+    const live = await getDynamicRatesWithMeta(env);
+    expect(live.provider).toBe('open.er-api');
+    expect(live.date).toBe('2026-12-12');
+    expect(live.rates.TWD).toBe(4.9505);
+
+    // 清空缓存，模拟主源 503 切备源 frankfurter
+    await clearKv();
+    vi.stubGlobal('fetch', async (url) => {
+      if (String(url).includes('open.er-api.com')) {
+        return { ok: false, status: 503 };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          date: '2026-12-11',
+          rates: { USD: 0.1497, JPY: 24.13 }
+        })
+      };
+    });
+    const fallbackSrc = await getDynamicRatesWithMeta(env);
+    expect(fallbackSrc.provider).toBe('frankfurter');
+    expect(fallbackSrc.date).toBe('2026-12-11');
+    expect(fallbackSrc.rates.JPY).toBe(24.13);
+    expect(fallbackSrc.rates.TWD).toBe(FALLBACK_RATES.TWD);
   });
 });
 

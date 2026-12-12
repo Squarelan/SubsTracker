@@ -431,7 +431,7 @@
           const m = data.exchangeRatesMeta;
           const label = m.source === 'fallback'
             ? '兜底汇率'
-            : (m.date ? 'ECB 实时汇率 ' + m.date : '实时汇率');
+            : (m.date ? '实时汇率 ' + m.date : '实时汇率');
           rateMetaEl.textContent = '订阅费用和活动概览（折合 CNY · ' + label + '）';
         }
 

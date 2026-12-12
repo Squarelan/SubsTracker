@@ -2,22 +2,39 @@ import { getCurrentTimeInTimezone, getDaysBetween, getTimezoneDateParts } from '
 
 const CATEGORY_SEPARATOR_REGEX = /[\/，,\s]+/;
 
-// 兜底汇率配置（单位：1 CNY 可兑换的外币数量，与 Frankfurter ?base=CNY 返回口径一致）
-// 当汇率接口不可用或缺少特定币种（如 ECB 未收录的 TWD）时使用
+// 兜底汇率配置（单位：1 CNY 可兑换的外币数量，与 open.er-api / Frankfurter base=CNY 返回口径一致）
+// 仅在主备实时接口均不可用且无可用缓存时使用
 const FALLBACK_RATES = {
   'CNY': 1,
-  'USD': 0.1497,
-  'HKD': 1.1725,
-  'TWD': 4.55,
-  'JPY': 24.13,
-  'EUR': 0.1383,
-  'GBP': 0.1155,
-  'KRW': 198.41,
-  'TRY': 7.665
+  'USD': 0.1494,
+  'HKD': 1.1702,
+  'TWD': 4.95,
+  'JPY': 24.12,
+  'EUR': 0.1385,
+  'GBP': 0.1157,
+  'KRW': 198.97,
+  'TRY': 7.6336
 };
 
+const EXCHANGE_RATE_SOURCES = [
+  { provider: 'open.er-api', url: 'https://open.er-api.com/v6/latest/CNY' },
+  { provider: 'frankfurter', url: 'https://api.frankfurter.dev/v1/latest?base=CNY' }
+];
+
+function extractRateDate(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(data.date)) {
+    return data.date.slice(0, 10);
+  }
+  if (typeof data.time_last_update_utc === 'string') {
+    const parsed = new Date(data.time_last_update_utc);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
 async function getDynamicRatesWithMeta(env) {
-  const CACHE_KEY = 'SYSTEM_EXCHANGE_RATES_V2';
+  const CACHE_KEY = 'SYSTEM_EXCHANGE_RATES_V3';
   const CACHE_TTL = 86400000; // 24小时
   let staleCached = null;
 
@@ -29,39 +46,54 @@ async function getDynamicRatesWithMeta(env) {
         return {
           rates: cached.rates,
           source: 'cache',
+          provider: cached.provider || null,
           date: cached.date || null,
           updatedAt: cached.ts
         };
       }
     }
-    const fetchInit = {};
-    try {
-      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-        fetchInit.signal = AbortSignal.timeout(5000);
+
+    for (const src of EXCHANGE_RATE_SOURCES) {
+      try {
+        const fetchInit = {};
+        try {
+          if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+            fetchInit.signal = AbortSignal.timeout(5000);
+          }
+        } catch {
+          /* ignore */
+        }
+        const response = await fetch(src.url, fetchInit);
+        if (!response.ok) {
+          console.warn(`[汇率] ${src.provider} 请求失败 (HTTP ${response.status})，尝试下一个源`);
+          continue;
+        }
+        const data = await response.json();
+        const resultOk = !data || data.result === undefined || data.result === 'success';
+        if (!resultOk || !data || !data.rates || typeof data.rates !== 'object') {
+          console.warn(`[汇率] ${src.provider} 返回格式异常，尝试下一个源`);
+          continue;
+        }
+
+        const newRates = {
+          ...FALLBACK_RATES,
+          ...data.rates,
+          'CNY': 1
+        };
+        const updatedAt = Date.now();
+        const date = extractRateDate(data);
+
+        await env.SUBSCRIPTIONS_KV.put(CACHE_KEY, JSON.stringify({
+          ts: updatedAt,
+          provider: src.provider,
+          date,
+          rates: newRates
+        }));
+
+        return { rates: newRates, source: 'live', provider: src.provider, date, updatedAt };
+      } catch (err) {
+        console.warn(`[汇率] ${src.provider} 获取异常:`, err);
       }
-    } catch {
-      /* ignore */
-    }
-    const response = await fetch('https://api.frankfurter.dev/v1/latest?base=CNY', fetchInit);
-    if (response.ok) {
-      const data = await response.json();
-      const newRates = {
-        ...FALLBACK_RATES,
-        ...(data && data.rates && typeof data.rates === 'object' ? data.rates : {}),
-        'CNY': 1
-      };
-      const updatedAt = Date.now();
-      const date = data && typeof data.date === 'string' ? data.date : null;
-
-      await env.SUBSCRIPTIONS_KV.put(CACHE_KEY, JSON.stringify({
-        ts: updatedAt,
-        date,
-        rates: newRates
-      }));
-
-      return { rates: newRates, source: 'live', date, updatedAt };
-    } else {
-      console.warn('[汇率] API 请求失败，尝试复用缓存或兜底汇率');
     }
   } catch (error) {
     console.error('[汇率] 获取过程出错:', error);
@@ -70,11 +102,12 @@ async function getDynamicRatesWithMeta(env) {
     return {
       rates: staleCached.rates,
       source: 'stale-cache',
+      provider: staleCached.provider || null,
       date: staleCached.date || null,
       updatedAt: staleCached.ts || null
     };
   }
-  return { rates: FALLBACK_RATES, source: 'fallback', date: null, updatedAt: null };
+  return { rates: FALLBACK_RATES, source: 'fallback', provider: 'fallback', date: null, updatedAt: null };
 }
 
 async function getDynamicRates(env) {

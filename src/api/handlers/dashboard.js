@@ -102,7 +102,7 @@ async function handleDashboardStats(env, config) {
       console.error('读取调度日志失败:', error);
     }
 
-    const { rates, source: ratesSource, date: ratesDate, updatedAt: ratesUpdatedAt } = await getDynamicRatesWithMeta(env);
+    const { rates, source: ratesSource, provider: ratesProvider, date: ratesDate, updatedAt: ratesUpdatedAt } = await getDynamicRatesWithMeta(env);
     const monthlyExpense = calculateMonthlyExpense(subscriptions, timezone, rates);
     const yearlyExpense = calculateYearlyExpense(subscriptions, timezone, rates);
     const recurringExpense = calculateRecurringExpense(subscriptions, rates);
@@ -130,6 +130,7 @@ async function handleDashboardStats(env, config) {
           recurringExpense,
           exchangeRatesMeta: {
             source: ratesSource,
+            provider: ratesProvider,
             date: ratesDate,
             updatedAt: ratesUpdatedAt
           },
