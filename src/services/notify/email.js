@@ -123,9 +123,10 @@ function renderContentBlocks(content, dark) {
 
 /**
  * 构造扁平单层 DStatus 风格 HTML 邮件模板（无容器套容器）。
- * - themeMode='dark'：直接输出纯黑内联样式（兼容剥离 <style> 的 Gmail/QQ/网易邮箱）；
- * - themeMode='light'：浅色卡片；
- * - themeMode='system'（默认）：浅色基线 + 完整 Apple Mail / iOS Mail / Outlook 暗黑模式自适应。
+ * - themeMode='system'（默认）：内联采用纯黑暗色基线（兼容剥离 <style> / 忽略 dark 媒体查询的 QQ 邮箱、Gmail、网易邮箱），
+ *   同时附带 @media (prefers-color-scheme: light/dark) 与 Outlook [data-ogsc] 规则，支持 Apple Mail/Outlook 亮暗自适应；
+ * - themeMode='dark'：始终纯黑内联样式；
+ * - themeMode='light'：始终浅色内联样式。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
@@ -133,7 +134,7 @@ function renderContentBlocks(content, dark) {
  */
 function buildHtml(title, content, timezone, themeMode) {
   const mode = themeMode === 'dark' || themeMode === 'light' ? themeMode : 'system';
-  const dark = mode === 'dark';
+  const dark = mode !== 'light';
   const ts = formatLocalDate(new Date(), timezone || 'UTC', 'datetime');
   const { bodyHtml, metaLines } = renderContentBlocks(content, dark);
   const metaText = metaLines.length > 0 ? metaLines.join(' · ') : `发送时间: ${ts}`;
@@ -147,11 +148,11 @@ function buildHtml(title, content, timezone, themeMode) {
   const noteColor = dark ? '#8e8e95' : '#64748b';
   const footBg = dark ? '#111113' : '#f8fafc';
   const dotColor = dark ? '#34d399' : '#10b981';
-  const colorScheme = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : 'light dark');
+  const colorScheme = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : 'dark light');
 
   const darkRules = `
-    body, .ds-outer { background-color: #000000 !important; color: #ededed !important; }
-    .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
+    body, .ds-outer, .ds-outer-cell { background-color: #000000 !important; color: #ededed !important; }
+    .ds-card, .ds-head, .ds-body { background-color: #0a0a0a !important; border-color: #262626 !important; }
     .ds-head { border-bottom-color: #1f1f1f !important; }
     .ds-title, .ds-sub-title, .ds-bold { color: #f5f5f5 !important; }
     .ds-sub-section { border-top-color: #262626 !important; }
@@ -164,8 +165,26 @@ function buildHtml(title, content, timezone, themeMode) {
     .ds-note { color: #8e8e95 !important; }
     .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8e8e95 !important; }`;
 
-  const adaptiveDarkCss = mode === 'system'
-    ? `@media (prefers-color-scheme: dark) {${darkRules}
+  const lightRules = `
+    body, .ds-outer, .ds-outer-cell { background-color: #f8f8f9 !important; color: #1e293b !important; }
+    .ds-card, .ds-head, .ds-body { background-color: #ffffff !important; border-color: #e5e7eb !important; }
+    .ds-card { box-shadow: 0 4px 16px rgba(0,0,0,0.06) !important; }
+    .ds-head { border-bottom-color: #f1f5f9 !important; }
+    .ds-title, .ds-sub-title, .ds-bold { color: #0f172a !important; }
+    .ds-sub-section { border-top-color: #e5e7eb !important; }
+    .ds-row-line { border-bottom-color: #eef2f6 !important; }
+    .ds-kv-key { color: #64748b !important; }
+    .ds-kv-val { color: #0f172a !important; }
+    .ds-status-ok { color: #059669 !important; }
+    .ds-status-warn { color: #d97706 !important; }
+    .ds-status-danger { color: #dc2626 !important; }
+    .ds-note { color: #64748b !important; }
+    .ds-foot { background-color: #f8fafc !important; border-top-color: #f1f5f9 !important; color: #64748b !important; }`;
+
+  const adaptiveThemeCss = mode === 'system'
+    ? `@media (prefers-color-scheme: light) {${lightRules}
+  }
+  @media (prefers-color-scheme: dark) {${darkRules}
   }
   [data-ogsc] .ds-outer, [data-ogsb] .ds-outer { background-color: #000000 !important; }
   [data-ogsc] .ds-card, [data-ogsb] .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
@@ -193,28 +212,28 @@ function buildHtml(title, content, timezone, themeMode) {
     .ds-body { padding: 16px 18px 12px !important; }
     .ds-foot { padding: 12px 18px !important; }
   }
-  ${adaptiveDarkCss}
+  ${adaptiveThemeCss}
 </style>
 </head>
-<body class="ds-body-wrap" style="margin:0;padding:0;background-color:${outerBg};color:${bodyColor};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-outer" style="background-color:${outerBg};padding:28px 14px;">
+<body class="ds-body-wrap" bgcolor="${outerBg}" style="margin:0;padding:0;background-color:${outerBg};color:${bodyColor};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${outerBg}" class="ds-outer" style="background-color:${outerBg};padding:28px 14px;">
   <tr>
-    <td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-card" style="max-width:580px;background-color:${cardBg};border:1px solid ${cardBorder};border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,${dark ? '0.45' : '0.06'});">
+    <td align="center" bgcolor="${outerBg}" class="ds-outer-cell" style="background-color:${outerBg};">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${cardBg}" class="ds-card" style="max-width:580px;background-color:${cardBg};border:1px solid ${cardBorder};border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,${dark ? '0.45' : '0.06'});">
         <tr>
-          <td class="ds-head" style="padding:20px 24px 16px;border-bottom:1px solid ${divider};">
+          <td class="ds-head" bgcolor="${cardBg}" style="padding:20px 24px 16px;background-color:${cardBg};border-bottom:1px solid ${divider};">
             <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;color:#3b82f6;text-transform:uppercase;margin-bottom:4px;">SUBSTRACKER</div>
             <h1 class="ds-title" style="margin:0;font-size:18px;font-weight:700;line-height:1.35;color:${headTitle};letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
           </td>
         </tr>
         <tr>
-          <td class="ds-body" style="padding:18px 24px 14px;">
+          <td class="ds-body" bgcolor="${cardBg}" style="padding:18px 24px 14px;background-color:${cardBg};">
             ${bodyHtml}
             <p class="ds-note" style="margin:16px 0 2px;font-size:12px;line-height:1.6;color:${noteColor};">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
           </td>
         </tr>
         <tr>
-          <td class="ds-foot" style="padding:13px 24px;background-color:${footBg};border-top:1px solid ${divider};font-size:12px;line-height:1.5;color:${noteColor};">
+          <td class="ds-foot" bgcolor="${footBg}" style="padding:13px 24px;background-color:${footBg};border-top:1px solid ${divider};font-size:12px;line-height:1.5;color:${noteColor};">
             <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background-color:${dotColor};margin-right:7px;vertical-align:middle;"></span><span style="vertical-align:middle;">${escapeHtml(metaText)}</span>
           </td>
         </tr>
