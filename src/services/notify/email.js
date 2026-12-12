@@ -20,23 +20,36 @@ function escapeHtml(s) {
 /**
  * 将转义后的单行文本中的 **加粗** 转为 <strong>。
  * @param {string} s
+ * @param {boolean} dark
  * @returns {string}
  */
-function renderInlineBold(s) {
-  return escapeHtml(s).replace(/\*\*([^\n]+?)\*\*/g, '<strong style="color:#0f172a;font-weight:700;">$1</strong>');
+function renderInlineBold(s, dark) {
+  const boldColor = dark ? '#f5f5f5' : '#0f172a';
+  return escapeHtml(s).replace(
+    /\*\*([^\n]+?)\*\*/g,
+    `<strong class="ds-bold" style="color:${boldColor};font-weight:700;">$1</strong>`
+  );
 }
 
 /**
  * 将通知正文解析为结构化 DStatus 邮件卡片，兼容多订阅聚合、单条测试及纯文本消息。
  * @param {string} content
+ * @param {boolean} dark
  * @returns {{ bodyHtml: string, metaLines: string[] }}
  */
-function renderContentBlocks(content) {
+function renderContentBlocks(content, dark) {
   const blocks = String(content || '')
     .replace(/\r\n/g, '\n')
     .split(/\n{2,}/)
     .map((b) => b.trim())
     .filter(Boolean);
+
+  const subBg = dark ? '#121214' : '#f8fafc';
+  const subBorder = dark ? '#262626' : '#e2e8f0';
+  const titleColor = dark ? '#f5f5f5' : '#0f172a';
+  const keyColor = dark ? '#8e8e95' : '#64748b';
+  const valDefault = dark ? '#e5e5e5' : '#0f172a';
+  const plainColor = dark ? '#e5e5e5' : '#1e293b';
 
   /** @type {string[]} */
   const cards = [];
@@ -61,38 +74,41 @@ function renderContentBlocks(content) {
       const isDanger = firstLine.startsWith('🚨');
       const isWarn = firstLine.startsWith('⚠️');
       const accent = isDanger ? '#ef4444' : isWarn ? '#f59e0b' : '#3b82f6';
+      const statusCls = isDanger ? 'ds-status-danger' : isWarn ? 'ds-status-warn' : 'ds-status-ok';
       const titleClean = stripMarkdown(firstLine);
       const rows = kvLines
         .map((line) => {
           const m = line.match(/^([^:：]{1,12})[:：]\s*(.*)$/);
           if (!m) {
-            return `<tr><td colspan="2" class="ds-kv-val" style="padding:5px 0;font-size:13.5px;line-height:1.55;color:#1e293b;">${renderInlineBold(line)}</td></tr>`;
+            return `<tr><td colspan="2" class="ds-kv-val" style="padding:5px 0;font-size:13.5px;line-height:1.55;color:${plainColor};">${renderInlineBold(line, dark)}</td></tr>`;
           }
           const [, k, v] = m;
           const isStatus = k === '到期状态';
           const valColor = isStatus
-            ? (isDanger ? '#dc2626' : isWarn ? '#d97706' : '#059669')
-            : '#0f172a';
+            ? (dark
+                ? (isDanger ? '#f87171' : isWarn ? '#fbbf24' : '#34d399')
+                : (isDanger ? '#dc2626' : isWarn ? '#d97706' : '#059669'))
+            : valDefault;
           const valWeight = isStatus || k === '到期日期' || k === '金额' ? '600' : '400';
           return (
             `<tr>` +
-              `<td class="ds-kv-key" style="padding:5px 12px 5px 0;width:82px;vertical-align:top;font-size:12.5px;line-height:1.55;color:#64748b;white-space:nowrap;">${escapeHtml(k)}</td>` +
-              `<td class="${isStatus ? 'ds-kv-status' : 'ds-kv-val'}" style="padding:5px 0;vertical-align:top;font-size:13.5px;line-height:1.55;color:${valColor};font-weight:${valWeight};word-break:break-word;">${renderInlineBold(v)}</td>` +
+              `<td class="ds-kv-key" style="padding:5px 12px 5px 0;width:82px;vertical-align:top;font-size:12.5px;line-height:1.55;color:${keyColor};white-space:nowrap;">${escapeHtml(k)}</td>` +
+              `<td class="${isStatus ? statusCls : 'ds-kv-val'}" style="padding:5px 0;vertical-align:top;font-size:13.5px;line-height:1.55;color:${valColor};font-weight:${valWeight};word-break:break-word;">${renderInlineBold(v, dark)}</td>` +
             `</tr>`
           );
         })
         .join('');
 
       cards.push(
-        `<div class="ds-sub-card" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid ${accent};border-radius:10px;padding:14px 16px;margin-bottom:12px;">` +
-          `<div class="ds-sub-title" style="font-size:15px;font-weight:700;line-height:1.4;color:#0f172a;padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid #e2e8f0;">${escapeHtml(titleClean)}</div>` +
+        `<div class="ds-sub-card" style="background-color:${subBg};border:1px solid ${subBorder};border-left:3px solid ${accent};border-radius:10px;padding:14px 16px;margin-bottom:12px;">` +
+          `<div class="ds-sub-title" style="font-size:15px;font-weight:700;line-height:1.4;color:${titleColor};padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid ${subBorder};">${escapeHtml(titleClean)}</div>` +
           `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rows}</table>` +
         `</div>`
       );
     } else {
       cards.push(
-        `<div class="ds-sub-card" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;line-height:1.65;color:#1e293b;">` +
-          lines.map((l) => renderInlineBold(l)).join('<br>') +
+        `<div class="ds-sub-card" style="background-color:${subBg};border:1px solid ${subBorder};border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;line-height:1.65;color:${plainColor};">` +
+          lines.map((l) => renderInlineBold(l, dark)).join('<br>') +
         `</div>`
       );
     }
@@ -102,25 +118,72 @@ function renderContentBlocks(content) {
 }
 
 /**
- * 构造 DStatus 风格 HTML 邮件模板（兼容桌面与移动端邮箱客户端，支持暗黑模式自适应）。
+ * 构造 DStatus 风格 HTML 邮件模板。
+ * - themeMode='dark'：直接输出纯黑内联样式（兼容剥离 <style> 的 Gmail/QQ/网易邮箱）；
+ * - themeMode='light'：浅色卡片；
+ * - themeMode='system'（默认）：浅色基线 + 完整 Apple Mail / iOS Mail / Outlook 暗黑模式自适应。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
+ * @param {string} [themeMode]
  */
-function buildHtml(title, content, timezone) {
+function buildHtml(title, content, timezone, themeMode) {
+  const mode = themeMode === 'dark' || themeMode === 'light' ? themeMode : 'system';
+  const dark = mode === 'dark';
   const ts = formatLocalDate(new Date(), timezone || 'UTC', 'datetime');
-  const { bodyHtml, metaLines } = renderContentBlocks(content);
+  const { bodyHtml, metaLines } = renderContentBlocks(content, dark);
   const metaText = metaLines.length > 0 ? metaLines.join(' · ') : `发送时间: ${ts}`;
+
+  const outerBg = dark ? '#000000' : '#f8f8f9';
+  const bodyColor = dark ? '#ededed' : '#1e293b';
+  const cardBg = dark ? '#0a0a0a' : '#ffffff';
+  const cardBorder = dark ? '#262626' : '#e5e7eb';
+  const divider = dark ? '#1f1f1f' : '#f1f5f9';
+  const headTitle = dark ? '#ededed' : '#0f172a';
+  const noteColor = dark ? '#8e8e95' : '#64748b';
+  const footBg = dark ? '#111113' : '#f8fafc';
+  const dotColor = dark ? '#34d399' : '#10b981';
+  const colorScheme = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : 'light dark');
+
+  const darkRules = `
+    body, .ds-outer { background-color: #000000 !important; color: #ededed !important; }
+    .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
+    .ds-head { border-bottom-color: #1f1f1f !important; }
+    .ds-title { color: #ededed !important; }
+    .ds-sub-card { background-color: #121214 !important; border-top-color: #262626 !important; border-right-color: #262626 !important; border-bottom-color: #262626 !important; }
+    .ds-sub-title, .ds-bold { color: #f5f5f5 !important; border-bottom-color: #262626 !important; }
+    .ds-kv-key { color: #8e8e95 !important; }
+    .ds-kv-val { color: #e5e5e5 !important; }
+    .ds-status-ok { color: #34d399 !important; }
+    .ds-status-warn { color: #fbbf24 !important; }
+    .ds-status-danger { color: #f87171 !important; }
+    .ds-note { color: #8e8e95 !important; }
+    .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8e8e95 !important; }`;
+
+  const adaptiveDarkCss = mode === 'system'
+    ? `@media (prefers-color-scheme: dark) {${darkRules}
+  }
+  [data-ogsc] .ds-outer, [data-ogsb] .ds-outer { background-color: #000000 !important; }
+  [data-ogsc] .ds-card, [data-ogsb] .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
+  [data-ogsc] .ds-title, [data-ogsc] .ds-sub-title, [data-ogsc] .ds-bold { color: #f5f5f5 !important; }
+  [data-ogsc] .ds-sub-card, [data-ogsb] .ds-sub-card { background-color: #121214 !important; }
+  [data-ogsc] .ds-kv-key, [data-ogsc] .ds-note, [data-ogsc] .ds-foot { color: #8e8e95 !important; }
+  [data-ogsc] .ds-kv-val { color: #e5e5e5 !important; }
+  [data-ogsc] .ds-status-ok { color: #34d399 !important; }
+  [data-ogsc] .ds-status-warn { color: #fbbf24 !important; }
+  [data-ogsc] .ds-status-danger { color: #f87171 !important; }`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
+<meta name="color-scheme" content="${colorScheme}">
+<meta name="supported-color-schemes" content="${colorScheme}">
 <title>${escapeHtml(title)}</title>
 <style>
+  :root { color-scheme: ${colorScheme}; supported-color-schemes: ${colorScheme}; }
   @media (max-width: 600px) {
     .ds-outer { padding: 14px 10px !important; }
     .ds-head { padding: 18px 18px 15px !important; }
@@ -128,40 +191,29 @@ function buildHtml(title, content, timezone) {
     .ds-foot { padding: 12px 18px !important; }
     .ds-sub-card { padding: 12px 14px !important; }
   }
-  @media (prefers-color-scheme: dark) {
-    body, .ds-outer { background-color: #000000 !important; color: #ededed !important; }
-    .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
-    .ds-head { border-bottom-color: #1f1f1f !important; }
-    .ds-title { color: #ededed !important; }
-    .ds-sub-card { background-color: #121214 !important; border-top-color: #262626 !important; border-right-color: #262626 !important; border-bottom-color: #262626 !important; }
-    .ds-sub-title { color: #f5f5f5 !important; border-bottom-color: #262626 !important; }
-    .ds-kv-key { color: #8a8a8a !important; }
-    .ds-kv-val { color: #e5e5e5 !important; }
-    .ds-note { color: #8a8a8a !important; }
-    .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8a8a8a !important; }
-  }
+  ${adaptiveDarkCss}
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f8f8f9;color:#1e293b;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-outer" style="background-color:#f8f8f9;padding:28px 14px;">
+<body class="ds-body-wrap" style="margin:0;padding:0;background-color:${outerBg};color:${bodyColor};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-outer" style="background-color:${outerBg};padding:28px 14px;">
   <tr>
     <td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-card" style="max-width:580px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,0.06);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="ds-card" style="max-width:580px;background-color:${cardBg};border:1px solid ${cardBorder};border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,${dark ? '0.45' : '0.06'});">
         <tr>
-          <td class="ds-head" style="padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;">
+          <td class="ds-head" style="padding:20px 24px 16px;border-bottom:1px solid ${divider};">
             <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;color:#3b82f6;text-transform:uppercase;margin-bottom:4px;">SUBSTRACKER</div>
-            <h1 class="ds-title" style="margin:0;font-size:18px;font-weight:700;line-height:1.35;color:#0f172a;letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
+            <h1 class="ds-title" style="margin:0;font-size:18px;font-weight:700;line-height:1.35;color:${headTitle};letter-spacing:-0.015em;">${escapeHtml(title)}</h1>
           </td>
         </tr>
         <tr>
           <td class="ds-body" style="padding:20px 24px 12px;">
             ${bodyHtml}
-            <p class="ds-note" style="margin:8px 0 4px;font-size:12.5px;line-height:1.6;color:#64748b;">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
+            <p class="ds-note" style="margin:8px 0 4px;font-size:12.5px;line-height:1.6;color:${noteColor};">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
           </td>
         </tr>
         <tr>
-          <td class="ds-foot" style="padding:13px 24px;background-color:#f8fafc;border-top:1px solid #f1f5f9;font-size:12px;line-height:1.5;color:#64748b;">
-            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background-color:#10b981;margin-right:7px;vertical-align:middle;"></span><span style="vertical-align:middle;">${escapeHtml(metaText)}</span>
+          <td class="ds-foot" style="padding:13px 24px;background-color:${footBg};border-top:1px solid ${divider};font-size:12px;line-height:1.5;color:${noteColor};">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background-color:${dotColor};margin-right:7px;vertical-align:middle;"></span><span style="vertical-align:middle;">${escapeHtml(metaText)}</span>
           </td>
         </tr>
       </table>
@@ -215,7 +267,7 @@ export const emailChannel = {
           from: fromEmail,
           to: recipients.length === 1 ? recipients[0] : recipients,
           subject: payload.title,
-          html: buildHtml(payload.title, payload.content, config.TIMEZONE),
+          html: buildHtml(payload.title, payload.content, config.TIMEZONE, config.THEME_MODE),
           text: stripMarkdown(payload.content)
         })
       });

@@ -231,7 +231,26 @@ describe('emailChannel DStatus HTML 模板', () => {
     expect(html).not.toContain('**');
     expect(html).not.toContain('linear-gradient(135deg, #667eea');
     expect(html).toContain('prefers-color-scheme: dark');
+    expect(html).toContain('[data-ogsc]');
     expect(html).toContain('发送时间: 2026/12/12 22:00:35');
+  });
+
+  it('THEME_MODE=dark 时直接输出纯黑内联样式（兼容剥离 style 的邮箱客户端）', async () => {
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return jsonResponse({ id: 'email-dark' });
+    });
+
+    const r = await emailChannel.send(
+      { title: '测试', content: '📅 **Talkatone**\n到期状态: 将在 2 天后到期' },
+      { RESEND_API_KEY: 're_key', EMAIL_FROM: 'a@b.com', EMAIL_TO: 'c@d.com', THEME_MODE: 'dark' }
+    );
+    expect(r.success).toBe(true);
+    const html = captured[0].html;
+    expect(html).toContain('background-color:#000000');
+    expect(html).toContain('background-color:#0a0a0a');
+    expect(html).toContain('color:#34d399');
   });
 });
 
