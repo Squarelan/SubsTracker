@@ -226,7 +226,8 @@ describe('emailChannel DStatus HTML 模板', () => {
     expect(captured).toHaveLength(1);
     const html = captured[0].html;
     expect(html).toContain('SUBSTRACKER');
-    expect(html).toContain('ds-sub-card');
+    expect(html).toContain('ds-sub-section');
+    expect(html).not.toContain('ds-sub-card');
     expect(html).toContain('Talkatone&lt;号码&gt;保号');
     expect(html).not.toContain('**');
     expect(html).not.toContain('linear-gradient(135deg, #667eea');

@@ -702,25 +702,25 @@
           </div>
         </div>
 
-        <!-- 提醒规则编辑器（多条规则）。隐藏的 reminderUnit/reminderValue 仅作为后端兜底字段保留。 -->
-        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
-          <div class="flex items-center justify-between mb-3">
+        <!-- 提醒规则编辑器（单层细分割线布局，避免弹窗内多层套框）。隐藏的 reminderUnit/reminderValue 仅作为后端兜底字段保留。 -->
+        <div class="pt-4 border-t border-gray-200">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <label class="block text-sm font-semibold text-gray-700">
               <i class="fas fa-bell text-indigo-500 mr-1"></i> 提醒规则
-              <span class="text-xs font-normal text-gray-500 ml-2">（支持多条规则；新订阅默认 7/3/1 天 + 当天）</span>
+              <span class="text-xs font-normal text-gray-500 ml-1">（支持多条规则；新订阅默认 7/3/1 天 + 当天）</span>
             </label>
             <div class="flex items-center space-x-2">
               <button type="button" id="reminderRulesPresetBtn"
-                class="text-xs px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-50 text-gray-700">
+                class="text-xs px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-50 text-gray-700">
                 <i class="fas fa-magic"></i> 应用预设(7/3/1/当天)
               </button>
               <button type="button" id="reminderRulesAddBtn"
-                class="text-xs px-2 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700">
+                class="text-xs px-2.5 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700">
                 <i class="fas fa-plus"></i> 添加规则
               </button>
             </div>
           </div>
-          <div id="reminderRulesContainer" class="space-y-2">
+          <div id="reminderRulesContainer" class="divide-y divide-gray-200">
             <!-- 规则行由 JS 注入 -->
           </div>
           <p class="mt-2 text-xs text-gray-500 leading-relaxed">
@@ -3964,7 +3964,7 @@ const lunarBiz = {
         const isHours = rule.unit === 'hours';
         const modeVal = rule.matchMode === 'exact' ? 'exact' : 'range';
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-wrap items-center gap-2 bg-white rounded border border-gray-200 px-2 py-2';
+        wrap.className = 'flex flex-wrap items-center gap-2 py-2.5';
         wrap.dataset.ruleId = rule.id;
         wrap.innerHTML = `
           <label class="inline-flex items-center text-xs">

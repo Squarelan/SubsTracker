@@ -40,6 +40,11 @@
     .empty-state{text-align:center;padding:3rem 1rem;color:var(--tertiary-text-color)}
     .empty-state-icon{font-size:2.5rem;margin-bottom:0.75rem;opacity:0.5}
     .empty-state-text{font-size:0.875rem}
+    .ds-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--divider-color)}
+    .ds-metric-cell{padding:.85rem 1rem;border-bottom:1px solid var(--divider-color)}
+    .ds-metric-cell:nth-child(odd):not(.ds-metric-full){border-right:1px solid var(--divider-color)}
+    .ds-metric-full{grid-column:1 / -1;border-bottom:0}
+    @media (min-width:640px){.ds-metric-cell{padding:1rem 1.35rem}}
     #refreshBtn:hover { background-color: var(--accent-light-color) !important; }
     .loading-skeleton{background:linear-gradient(90deg,var(--fill-1) 25%,var(--fill-2) 50%,var(--fill-1) 75%);background-size:200% 100%;animation:loading 1.5s infinite;height:100px;border-radius:.75rem}
     @keyframes loading{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -107,8 +112,8 @@
         </div>
         <span class="px-3 py-1 bg-indigo-100 text-indigo-800 text-xs font-medium rounded-full whitespace-nowrap">Cron 可观测性</span>
       </div>
-      <div class="p-4 sm:p-6" id="schedulerStatus">
-        <div class="loading-skeleton"></div>
+      <div id="schedulerStatus">
+        <div class="p-4 sm:p-6"><div class="loading-skeleton"></div></div>
       </div>
     </div>
 
@@ -374,24 +379,24 @@
             const sentBadge = schedulerBadge(status);
 
             schedulerStatusEl.innerHTML = `
-              <div class="grid grid-cols-2 gap-2.5 sm:gap-4 text-xs sm:text-sm">
-                <div class="bg-gray-50 rounded-md p-2.5 sm:p-3">
+              <div class="ds-metric-grid text-xs sm:text-sm">
+                <div class="ds-metric-cell">
                   <div class="text-gray-500">最近执行时间</div>
                   <div class="text-gray-900 font-medium mt-1 break-words">${escapeHtml(runAt)}</div>
                 </div>
-                <div class="bg-gray-50 rounded-md p-2.5 sm:p-3">
+                <div class="ds-metric-cell">
                   <div class="text-gray-500">状态</div>
                   <div class="mt-1">${sentBadge}</div>
                 </div>
-                <div class="bg-gray-50 rounded-md p-2.5 sm:p-3">
+                <div class="ds-metric-cell">
                   <div class="text-gray-500">当前小时 / 时段</div>
                   <div class="text-gray-900 font-medium mt-1 break-words">${escapeHtml(status.currentHour || '--')} / ${escapeHtml(configuredHours)}</div>
                 </div>
-                <div class="bg-gray-50 rounded-md p-2.5 sm:p-3">
+                <div class="ds-metric-cell">
                   <div class="text-gray-500">检查与命中</div>
                   <div class="text-gray-900 font-medium mt-1">检查 ${Number(status.checkedSubscriptions ?? status.checkedCount) || 0} · 命中 ${Number(status.expiringMatched ?? status.matchedCount) || 0}</div>
                 </div>
-                <div class="bg-gray-50 rounded-md p-2.5 sm:p-3 col-span-2">
+                <div class="ds-metric-cell ds-metric-full">
                   <div class="text-gray-500">发送结果（${escapeHtml(statusTz)}）</div>
                   <div class="text-gray-900 font-medium mt-1">尝试 ${Number(sendResult.attempted) || 0} 个渠道，成功 ${Number(sendResult.successCount) || 0}，失败 ${Number(sendResult.failedCount) || 0}，去重跳过 ${Number(status.dedupeSkipped ?? status.dedupedCount) || 0}</div>
                   <div class="text-xs text-gray-500 mt-1">${escapeHtml(status.reason || '暂无详情')}</div>

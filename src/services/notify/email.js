@@ -32,7 +32,7 @@ function renderInlineBold(s, dark) {
 }
 
 /**
- * 将通知正文解析为结构化 DStatus 邮件卡片，兼容多订阅聚合、单条测试及纯文本消息。
+ * 将通知正文解析为扁平单层 DStatus 邮件区块（无嵌套卡片），兼容多订阅聚合、单条测试及纯文本消息。
  * @param {string} content
  * @param {boolean} dark
  * @returns {{ bodyHtml: string, metaLines: string[] }}
@@ -44,15 +44,15 @@ function renderContentBlocks(content, dark) {
     .map((b) => b.trim())
     .filter(Boolean);
 
-  const subBg = dark ? '#121214' : '#f8fafc';
-  const subBorder = dark ? '#262626' : '#e2e8f0';
+  const divider = dark ? '#1f1f1f' : '#eef2f6';
+  const sectionSep = dark ? '#262626' : '#e5e7eb';
   const titleColor = dark ? '#f5f5f5' : '#0f172a';
   const keyColor = dark ? '#8e8e95' : '#64748b';
   const valDefault = dark ? '#e5e5e5' : '#0f172a';
   const plainColor = dark ? '#e5e5e5' : '#1e293b';
 
   /** @type {string[]} */
-  const cards = [];
+  const sections = [];
   /** @type {string[]} */
   const metaLines = [];
 
@@ -69,6 +69,9 @@ function renderContentBlocks(content, dark) {
     const firstLine = lines[0];
     const kvLines = lines.slice(1);
     const hasKv = kvLines.length > 0 && kvLines.some((l) => /^[^:：]{1,12}[:：]\s*/.test(l));
+    const sepStyle = sections.length > 0
+      ? `margin-top:18px;padding-top:18px;border-top:1px solid ${sectionSep};`
+      : '';
 
     if (hasKv) {
       const isDanger = firstLine.startsWith('🚨');
@@ -77,10 +80,11 @@ function renderContentBlocks(content, dark) {
       const statusCls = isDanger ? 'ds-status-danger' : isWarn ? 'ds-status-warn' : 'ds-status-ok';
       const titleClean = stripMarkdown(firstLine);
       const rows = kvLines
-        .map((line) => {
+        .map((line, idx) => {
+          const rowBorder = idx < kvLines.length - 1 ? `border-bottom:1px solid ${divider};` : '';
           const m = line.match(/^([^:：]{1,12})[:：]\s*(.*)$/);
           if (!m) {
-            return `<tr><td colspan="2" class="ds-kv-val" style="padding:5px 0;font-size:13.5px;line-height:1.55;color:${plainColor};">${renderInlineBold(line, dark)}</td></tr>`;
+            return `<tr><td colspan="2" class="ds-kv-val ds-row-line" style="padding:7px 0;${rowBorder}font-size:13.5px;line-height:1.55;color:${plainColor};">${renderInlineBold(line, dark)}</td></tr>`;
           }
           const [, k, v] = m;
           const isStatus = k === '到期状态';
@@ -92,33 +96,33 @@ function renderContentBlocks(content, dark) {
           const valWeight = isStatus || k === '到期日期' || k === '金额' ? '600' : '400';
           return (
             `<tr>` +
-              `<td class="ds-kv-key" style="padding:5px 12px 5px 0;width:82px;vertical-align:top;font-size:12.5px;line-height:1.55;color:${keyColor};white-space:nowrap;">${escapeHtml(k)}</td>` +
-              `<td class="${isStatus ? statusCls : 'ds-kv-val'}" style="padding:5px 0;vertical-align:top;font-size:13.5px;line-height:1.55;color:${valColor};font-weight:${valWeight};word-break:break-word;">${renderInlineBold(v, dark)}</td>` +
+              `<td class="ds-kv-key ds-row-line" style="padding:7px 14px 7px 0;${rowBorder}width:84px;vertical-align:top;font-size:12.5px;line-height:1.55;color:${keyColor};white-space:nowrap;">${escapeHtml(k)}</td>` +
+              `<td class="${isStatus ? statusCls : 'ds-kv-val'} ds-row-line" style="padding:7px 0;${rowBorder}vertical-align:top;font-size:13.5px;line-height:1.55;color:${valColor};font-weight:${valWeight};word-break:break-word;">${renderInlineBold(v, dark)}</td>` +
             `</tr>`
           );
         })
         .join('');
 
-      cards.push(
-        `<div class="ds-sub-card" style="background-color:${subBg};border:1px solid ${subBorder};border-left:3px solid ${accent};border-radius:10px;padding:14px 16px;margin-bottom:12px;">` +
-          `<div class="ds-sub-title" style="font-size:15px;font-weight:700;line-height:1.4;color:${titleColor};padding-bottom:10px;margin-bottom:8px;border-bottom:1px solid ${subBorder};">${escapeHtml(titleClean)}</div>` +
+      sections.push(
+        `<div class="ds-sub-section" style="${sepStyle}">` +
+          `<div class="ds-sub-title" style="font-size:15.5px;font-weight:700;line-height:1.4;color:${titleColor};padding-left:10px;border-left:3px solid ${accent};margin-bottom:10px;">${escapeHtml(titleClean)}</div>` +
           `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rows}</table>` +
         `</div>`
       );
     } else {
-      cards.push(
-        `<div class="ds-sub-card" style="background-color:${subBg};border:1px solid ${subBorder};border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;line-height:1.65;color:${plainColor};">` +
+      sections.push(
+        `<div class="ds-sub-section ds-kv-val" style="${sepStyle}font-size:14px;line-height:1.65;color:${plainColor};">` +
           lines.map((l) => renderInlineBold(l, dark)).join('<br>') +
         `</div>`
       );
     }
   }
 
-  return { bodyHtml: cards.join(''), metaLines };
+  return { bodyHtml: sections.join(''), metaLines };
 }
 
 /**
- * 构造 DStatus 风格 HTML 邮件模板。
+ * 构造扁平单层 DStatus 风格 HTML 邮件模板（无容器套容器）。
  * - themeMode='dark'：直接输出纯黑内联样式（兼容剥离 <style> 的 Gmail/QQ/网易邮箱）；
  * - themeMode='light'：浅色卡片；
  * - themeMode='system'（默认）：浅色基线 + 完整 Apple Mail / iOS Mail / Outlook 暗黑模式自适应。
@@ -149,9 +153,9 @@ function buildHtml(title, content, timezone, themeMode) {
     body, .ds-outer { background-color: #000000 !important; color: #ededed !important; }
     .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
     .ds-head { border-bottom-color: #1f1f1f !important; }
-    .ds-title { color: #ededed !important; }
-    .ds-sub-card { background-color: #121214 !important; border-top-color: #262626 !important; border-right-color: #262626 !important; border-bottom-color: #262626 !important; }
-    .ds-sub-title, .ds-bold { color: #f5f5f5 !important; border-bottom-color: #262626 !important; }
+    .ds-title, .ds-sub-title, .ds-bold { color: #f5f5f5 !important; }
+    .ds-sub-section { border-top-color: #262626 !important; }
+    .ds-row-line { border-bottom-color: #1f1f1f !important; }
     .ds-kv-key { color: #8e8e95 !important; }
     .ds-kv-val { color: #e5e5e5 !important; }
     .ds-status-ok { color: #34d399 !important; }
@@ -166,7 +170,6 @@ function buildHtml(title, content, timezone, themeMode) {
   [data-ogsc] .ds-outer, [data-ogsb] .ds-outer { background-color: #000000 !important; }
   [data-ogsc] .ds-card, [data-ogsb] .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
   [data-ogsc] .ds-title, [data-ogsc] .ds-sub-title, [data-ogsc] .ds-bold { color: #f5f5f5 !important; }
-  [data-ogsc] .ds-sub-card, [data-ogsb] .ds-sub-card { background-color: #121214 !important; }
   [data-ogsc] .ds-kv-key, [data-ogsc] .ds-note, [data-ogsc] .ds-foot { color: #8e8e95 !important; }
   [data-ogsc] .ds-kv-val { color: #e5e5e5 !important; }
   [data-ogsc] .ds-status-ok { color: #34d399 !important; }
@@ -186,10 +189,9 @@ function buildHtml(title, content, timezone, themeMode) {
   :root { color-scheme: ${colorScheme}; supported-color-schemes: ${colorScheme}; }
   @media (max-width: 600px) {
     .ds-outer { padding: 14px 10px !important; }
-    .ds-head { padding: 18px 18px 15px !important; }
-    .ds-body { padding: 16px 16px 10px !important; }
+    .ds-head { padding: 18px 18px 14px !important; }
+    .ds-body { padding: 16px 18px 12px !important; }
     .ds-foot { padding: 12px 18px !important; }
-    .ds-sub-card { padding: 12px 14px !important; }
   }
   ${adaptiveDarkCss}
 </style>
@@ -206,9 +208,9 @@ function buildHtml(title, content, timezone, themeMode) {
           </td>
         </tr>
         <tr>
-          <td class="ds-body" style="padding:20px 24px 12px;">
+          <td class="ds-body" style="padding:18px 24px 14px;">
             ${bodyHtml}
-            <p class="ds-note" style="margin:8px 0 4px;font-size:12.5px;line-height:1.6;color:${noteColor};">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
+            <p class="ds-note" style="margin:16px 0 2px;font-size:12px;line-height:1.6;color:${noteColor};">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
           </td>
         </tr>
         <tr>
