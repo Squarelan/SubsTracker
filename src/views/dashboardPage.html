@@ -1,140 +1,96 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-glass="on">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>仪表盘 - SubsTracker</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
   ${themeResources}  <style>
-    .stat-card{background:white;border-radius:12px;padding:1.5rem;box-shadow:0 2px 8px rgba(0,0,0,0.1);transition:transform 0.2s,box-shadow 0.2s}
-    .stat-card:hover{transform:translateY(-4px);box-shadow:0 4px 16px rgba(0,0,0,0.15)}
-    .stat-card-header{color:#6b7280;font-size:0.875rem;font-weight:500;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem}
-    .stat-card-value{font-size:2rem;font-weight:700;color:#1f2937;margin-bottom:0.25rem}
-    .stat-card-subtitle{color:#9ca3af;font-size:0.875rem}
-    .stat-card-trend{display:inline-flex;align-items:center;gap:0.25rem;font-size:0.875rem;margin-top:0.5rem;padding:0.25rem 0.5rem;border-radius:6px}
-    .stat-card-trend.up{color:#10b981;background:#d1fae5}
-    .stat-card-trend.down{color:#ef4444;background:#fee2e2}
-    .stat-card-trend.flat{color:#6b7280;background:#f3f4f6}
-    .list-item{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem;border-radius:8px;transition:background 0.2s}
-    .list-item:hover{background:#f9fafb}
-    .list-item:not(:last-child){border-bottom:1px solid #f3f4f6}
+    .stat-card{background:var(--card-bg-color);border:1px solid var(--border-color);border-radius:.75rem;padding:1.35rem;box-shadow:var(--card-shadow);transition:border-color .15s,transform .2s,box-shadow .2s}
+    .stat-card:hover{border-color:var(--border-hover-color);transform:translateY(-2px);box-shadow:var(--shadow-md)}
+    .stat-card-header{color:var(--secondary-text-color);font-size:0.8125rem;font-weight:600;letter-spacing:0.04em;margin-bottom:0.5rem}
+    .stat-card-value{font-size:1.875rem;font-weight:700;color:var(--text-color);margin-bottom:0.25rem;letter-spacing:-0.02em}
+    .stat-card-subtitle{color:var(--tertiary-text-color);font-size:0.8125rem}
+    .stat-card-trend{display:inline-flex;align-items:center;gap:0.25rem;font-size:0.8125rem;margin-top:0.5rem;padding:0.2rem 0.55rem;border-radius:9999px;font-weight:500}
+    .stat-card-trend.up{color:var(--online);background:var(--online-soft)}
+    .stat-card-trend.down{color:var(--danger);background:var(--danger-soft)}
+    .stat-card-trend.flat{color:var(--secondary-text-color);background:var(--fill-1)}
+    .list-item{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.9rem 1rem;border-radius:.5rem;transition:background .15s}
+    .list-item:hover{background:var(--hover-bg-color)}
+    .list-item:not(:last-child){border-bottom:1px solid var(--divider-color)}
     .list-item-content{flex:1;min-width:0}
-    .list-item-name{font-weight:600;color:#1f2937;margin-bottom:0.25rem;word-break:break-word}
-    .list-item-meta{display:flex;align-items:center;gap:0.75rem;font-size:0.875rem;color:#6b7280;flex-wrap:wrap}
-    .list-item-amount{font-size:1.125rem;font-weight:700;color:#10b981;flex-shrink:0;white-space:nowrap}
-    .list-item-badge{display:inline-block;padding:0.25rem 0.75rem;border-radius:12px;font-size:0.75rem;font-weight:500;background:#e0e7ff;color:#4f46e5}
+    .list-item-name{font-weight:600;color:var(--text-color);margin-bottom:0.25rem;word-break:break-word}
+    .list-item-meta{display:flex;align-items:center;gap:0.75rem;font-size:0.8125rem;color:var(--secondary-text-color);flex-wrap:wrap}
+    .list-item-amount{font-size:1.0625rem;font-weight:700;color:var(--online);flex-shrink:0;white-space:nowrap}
+    .list-item-badge{display:inline-block;padding:0.2rem 0.65rem;border-radius:9999px;font-size:0.75rem;font-weight:600;background:var(--accent-light-color);color:var(--accent-color)}
     .ranking-item{margin-bottom:1rem}
-    .ranking-item-header{display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.5rem}
-    .ranking-item-name{font-weight:600;color:#1f2937;min-width:0;word-break:break-word}
-    .ranking-item-value{display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;flex-shrink:0;white-space:nowrap}
-    .ranking-item-amount{font-weight:700;color:#1f2937}
-    .ranking-item-percentage{color:#10b981}
-    .ranking-progress{width:100%;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden}
-    .ranking-progress-bar{height:100%;border-radius:4px;transition:width 0.6s ease}
-    .ranking-progress-bar.color-1{background:linear-gradient(90deg,#6366f1,#8b5cf6)}
-    .ranking-progress-bar.color-2{background:linear-gradient(90deg,#10b981,#059669)}
-    .ranking-progress-bar.color-3{background:linear-gradient(90deg,#f59e0b,#d97706)}
-    .ranking-progress-bar.color-4{background:linear-gradient(90deg,#ef4444,#dc2626)}
-    .ranking-progress-bar.color-5{background:linear-gradient(90deg,#8b5cf6,#7c3aed)}
-    .empty-state{text-align:center;padding:3rem 1rem;color:#9ca3af}
-    .empty-state-icon{font-size:3rem;margin-bottom:1rem;opacity:0.5}
+    .ranking-item-header{display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.45rem}
+    .ranking-item-name{font-weight:600;color:var(--text-color);min-width:0;word-break:break-word}
+    .ranking-item-value{display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;flex-shrink:0;white-space:nowrap}
+    .ranking-item-amount{font-weight:700;color:var(--text-color)}
+    .ranking-item-percentage{color:var(--online)}
+    .ranking-progress{width:100%;height:7px;background:var(--progress-bg-color);border-radius:9999px;overflow:hidden}
+    .ranking-progress-bar{height:100%;border-radius:9999px;transition:width 0.6s ease}
+    .ranking-progress-bar.color-1{background:var(--accent-color)}
+    .ranking-progress-bar.color-2{background:var(--online)}
+    .ranking-progress-bar.color-3{background:var(--amber)}
+    .ranking-progress-bar.color-4{background:var(--danger)}
+    .ranking-progress-bar.color-5{background:#8b5cf6}
+    .empty-state{text-align:center;padding:3rem 1rem;color:var(--tertiary-text-color)}
+    .empty-state-icon{font-size:2.5rem;margin-bottom:0.75rem;opacity:0.5}
     .empty-state-text{font-size:0.875rem}
-    /* === Dashboard 暗黑模式修复 === */
-    html.dark .stat-card {
-      background: #1f2937; /* 深色卡片背景 */
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
-    }
-    html.dark .stat-card-header { color: #9ca3af; }
-    html.dark .stat-card-value { color: #f3f4f6; } /* 白色文字 */
-    html.dark .stat-card-subtitle { color: #9ca3af; }
-    html.dark .stat-card-trend.flat { background: #374151; color: #9ca3af; }
-    html.dark .stat-card-trend.up { background: rgba(16, 185, 129, 0.2); }
-    html.dark .stat-card-trend.down { background: rgba(239, 68, 68, 0.2); }
-    html.dark .list-item:hover { background: #374151; }
-    html.dark .list-item:not(:last-child) { border-bottom-color: #374151; }
-    html.dark .list-item-name { color: #f3f4f6; } /* 列表项名称变白 */
-    html.dark .list-item-meta { color: #9ca3af; }
-    html.dark .list-item-badge { background: #3730a3; color: #c7d2fe; }
-    html.dark .ranking-item-name { color: #f3f4f6; } /* 排行榜名称变白 */
-    html.dark .ranking-item-amount { color: #e5e7eb; } /* 金额变白 */
-    html.dark .ranking-progress { background: #374151; }
-    /* 修复右上角标签与状态徽章在暗黑模式下的对比度 */
-    html.dark .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.2) !important; color: #a5b4fc !important; }
-    html.dark .text-indigo-800 { color: #c7d2fe !important; }
-    html.dark .bg-green-100 { background-color: rgba(16, 185, 129, 0.2) !important; }
-    html.dark .text-green-700 { color: #6ee7b7 !important; }
-    html.dark .bg-yellow-100 { background-color: rgba(245, 158, 11, 0.2) !important; }
-    html.dark .text-yellow-700 { color: #fcd34d !important; }
-    html.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.2) !important; }
-    html.dark .text-red-700 { color: #fca5a5 !important; }
-    html.dark .border-gray-100 { border-color: #374151 !important; }
-    html.dark #refreshBtn:hover { background-color: rgba(99, 102, 241, 0.15) !important; }
-    .loading-skeleton{background:linear-gradient(90deg,#f3f4f6 25%,#e5e7eb 50%,#f3f4f6 75%);background-size:200% 100%;animation:loading 1.5s infinite;height:100px;border-radius:8px}
-    /* 暗黑模式骨架屏 */
-    html.dark .loading-skeleton { background: linear-gradient(90deg, #374151 25%, #4b5563 50%, #374151 75%); }
+    #refreshBtn:hover { background-color: var(--accent-light-color) !important; }
+    .loading-skeleton{background:linear-gradient(90deg,var(--fill-1) 25%,var(--fill-2) 50%,var(--fill-1) 75%);background-size:200% 100%;animation:loading 1.5s infinite;height:100px;border-radius:.75rem}
     @keyframes loading{0%{background-position:200% 0}100%{background-position:-200% 0}}
   </style>
 </head>
 <body class="bg-gray-100 min-h-screen">
-  <nav class="bg-white shadow-md relative z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-16">
-        <div class="flex items-center flex-shrink-0">
-          <div class="flex items-center">
-            <i class="fas fa-calendar-check text-indigo-600 text-2xl mr-2"></i>
-            <span class="font-bold text-xl text-gray-800">订阅管理系统</span>
-          </div>
-          <span id="systemTimeDisplay" class="ml-4 text-base text-indigo-600 font-normal hidden md:block pt-1"></span>
+  <nav class="ds-nav" aria-label="顶部导航">
+    <div class="ds-nav-bg"></div>
+    <div class="ds-page-frame">
+      <div class="ds-nav-layout">
+        <a class="ds-brand" href="/admin">
+          <span class="ds-brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <rect x="12" y="16" width="40" height="34" rx="7" stroke="var(--accent-color)" stroke-width="4.5"/>
+              <path d="M12 27h40M23 11v10M41 11v10" stroke="currentColor" stroke-opacity=".78" stroke-width="4" stroke-linecap="round"/>
+              <path d="M23 39l6 6 12-12" stroke="var(--online)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="ds-brand-text">SubsTracker</span>
+          <span id="systemTimeDisplay" class="ds-nav-clock"></span>
+        </a>
+        <div class="ds-navigation-overflow">
+          <a href="/admin/dashboard" class="ds-nav-link" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            <span>仪表盘</span>
+          </a>
+          <a href="/admin" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+            <span>订阅列表</span>
+          </a>
+          <a href="/admin/notify-logs" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+            <span>通知历史</span>
+          </a>
+          <a href="/admin/config" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>系统配置</span>
+          </a>
         </div>
-        
-        <div class="hidden md:flex items-center space-x-4 ml-auto">
-          <a href="/admin/dashboard" class="text-indigo-600 border-b-2 border-indigo-600 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-chart-line mr-1"></i>仪表盘
-          </a>
-          <a href="/admin" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-list mr-1"></i>订阅列表
-          </a>
-          <a href="/admin/notify-logs" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-history mr-1"></i>通知历史
-          </a>
-          <a href="/admin/config" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-cog mr-1"></i>系统配置
-          </a>
-          <a href="/api/logout" class="text-gray-700 hover:text-red-600 border-b-2 border-transparent hover:border-red-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-sign-out-alt mr-1"></i>退出登录
+        <div class="ds-nav-actions">
+          <div id="dsThemeMenuSlot"></div>
+          <span class="ds-nav-sep hide-sm"></span>
+          <a href="/api/logout" class="ds-nav-link ds-nav-link--danger">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            <span class="hide-sm">退出登录</span>
           </a>
         </div>
-
-        <div class="flex items-center md:hidden ml-auto">
-          <button id="mobile-menu-btn" type="button" aria-expanded="false" aria-label="切换导航菜单" class="text-gray-600 hover:text-indigo-600 focus:outline-none p-2 rounded-md hover:bg-gray-100 active:bg-gray-200 transition-colors">
-            <i class="fas fa-bars text-xl"></i>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-b border-gray-200 w-full">
-      <div class="px-4 pt-2 pb-4 space-y-2">
-        <div id="mobileTimeDisplay" class="px-3 py-2 text-xs text-indigo-600 text-right border-b border-gray-100 mb-2"></div>
-        <a href="/admin/dashboard" class="block px-3 py-3 rounded-md text-base font-medium text-indigo-600 bg-indigo-50">
-          <i class="fas fa-chart-line w-6 text-center mr-2"></i>仪表盘
-        </a>
-        <a href="/admin" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-list w-6 text-center mr-2"></i>订阅列表
-        </a>
-        <a href="/admin/notify-logs" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-history w-6 text-center mr-2"></i>通知历史
-        </a>
-        <a href="/admin/config" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-cog w-6 text-center mr-2"></i>系统配置
-        </a>
-        <a href="/api/logout" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-red-50 hover:text-red-600 active:bg-red-100 transition-colors">
-          <i class="fas fa-sign-out-alt w-6 text-center mr-2"></i>退出登录
-        </a>
       </div>
     </div>
   </nav>
+  <div class="ds-nav-spacer" aria-hidden="true"></div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
     <div class="mb-6">
@@ -664,5 +620,11 @@
       syncMobileMenuState();
     }
   </script>
+  <footer class="ds-footer">
+    <div class="ds-footer-in">
+      <span>SubsTracker · 订阅管理系统</span>
+      <span>数据仪表盘</span>
+    </div>
+  </footer>
 </body>
 </html>

@@ -1,114 +1,253 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN" data-glass="on">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>订阅管理系统</title>
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
-  ${themeResources}  <style>
-    .login-container {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      min-height: 100vh;
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>登录 - SubsTracker</title>
+  ${themeResources}
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      display: flex; flex-direction: column;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: var(--font-sans); font-size: 13.5px; line-height: 1.5;
     }
-    .login-box {
-      backdrop-filter: blur(8px);
-      background-color: rgba(255, 255, 255, 0.9);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    .login-stage {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 2rem 1rem 3rem;
     }
-    .input-field {
-      transition: all 0.3s;
-      border: 1px solid #e2e8f0;
+    .glass-card {
+      position: relative; isolation: isolate;
+      background-color: var(--card-bg-color);
+      border: 1px solid var(--border-color);
+      border-radius: .75rem;
+      box-shadow: var(--shadow-md);
     }
-    .input-field:focus {
-      border-color: #667eea;
-      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.25);
+    .login-card { width: 100%; max-width: 420px; overflow: hidden; }
+    .login-card-head {
+      display: flex; align-items: center; gap: 14px;
+      padding: 22px 24px 18px;
+      border-bottom: 1px solid var(--divider-color);
     }
-    html.dark .login-container {
-      background: linear-gradient(135deg, #3b4cc4 0%, #4a2b6b 100%);
+    .login-emblem {
+      width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+      background: #0a0a0a; border: 1px solid rgba(255, 255, 255, .14);
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
     }
-    html.dark .login-box {
-      background-color: rgba(17, 24, 39, 0.95);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    .eyebrow {
+      display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+      color: var(--accent-color); text-transform: uppercase; margin-bottom: 2px;
     }
-    html.dark .login-box .text-gray-800 { color: #f3f4f6; }
-    html.dark .login-box .text-gray-600,
-    html.dark .login-box .text-gray-700 { color: #cbd5e1; }
-    html.dark .login-box .text-yellow-700 { color: #fcd34d; }
+    .login-card-head h1 {
+      margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.015em;
+      color: var(--text-color);
+    }
+    .login-card-body { padding: 20px 24px 22px; }
+    .login-desc {
+      margin: 0 0 16px; font-size: 13px; color: var(--secondary-text-color); line-height: 1.55;
+    }
+    .form-alert {
+      padding: 10px 12px; border-radius: .5rem; margin-bottom: 14px;
+      font-size: 12.5px; line-height: 1.45; font-weight: 500;
+      background-color: var(--danger-soft); color: var(--danger);
+      border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+    }
+    .form-alert:empty { display: none; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block; font-size: 12.5px; font-weight: 600;
+      color: var(--secondary-text-color); margin-bottom: 6px;
+    }
+    .input {
+      width: 100%; height: 40px; padding: 0 12px;
+      border-radius: .5rem; border: 1px solid var(--border-color);
+      background-color: var(--fill-1); color: var(--text-color);
+      font-family: inherit; font-size: 14px; outline: none;
+      transition: border-color .15s, background-color .15s, box-shadow .15s;
+    }
+    .input:focus {
+      border-color: var(--accent-color);
+      background-color: var(--card-bg-color);
+      box-shadow: 0 0 0 3px var(--accent-light-color);
+    }
+    .pw-wrap { position: relative; display: flex; align-items: center; }
+    .pw-wrap .input { padding-right: 60px; }
+    .pw-toggle {
+      position: absolute; right: 6px; height: 28px; padding: 0 10px;
+      border-radius: .375rem; border: 0; background: transparent;
+      color: var(--secondary-text-color); font-size: 12px; font-weight: 500;
+      font-family: inherit; cursor: pointer; transition: background-color .15s, color .15s;
+    }
+    .pw-toggle:hover { background-color: var(--hover-bg-color); color: var(--text-color); }
+    .submit-btn {
+      width: 100%; height: 42px; margin-top: 6px; border-radius: .5rem; border: 0;
+      background-color: var(--accent-color); color: #ffffff;
+      font-family: inherit; font-size: 14px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      cursor: pointer; transition: opacity .15s, transform .1s;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+    }
+    .submit-btn:hover:not(:disabled) { opacity: .92; }
+    .submit-btn:active:not(:disabled) { transform: translateY(1px); }
+    .submit-btn:disabled { opacity: .6; cursor: not-allowed; }
+    .default-tip {
+      margin: 14px 0 0; font-size: 11.5px; line-height: 1.55;
+      color: var(--tertiary-text-color); text-align: center;
+    }
+    .default-tip code {
+      background-color: var(--fill-2); color: var(--secondary-text-color);
+      padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono);
+    }
+    .login-card-foot {
+      padding: 12px 24px;
+      border-top: 1px solid var(--divider-color);
+      background-color: var(--fill-1);
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11.5px; color: var(--tertiary-text-color);
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+      background-color: var(--online);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--online) 20%, transparent);
+    }
+    @media (any-pointer: coarse) {
+      .input { font-size: 16px; height: 44px; }
+      .submit-btn { height: 44px; }
+    }
+    @media (max-width: 639.98px) {
+      .login-stage { padding: 1.5rem .75rem 2rem; align-items: flex-start; padding-top: 2.25rem; }
+      .login-card-head { padding: 18px 18px 15px; }
+      .login-card-body { padding: 18px; }
+      .login-card-foot { padding: 11px 18px; }
+    }
   </style>
 </head>
-<body class="login-container flex items-center justify-center px-4">
-  <div class="login-box p-6 sm:p-8 rounded-xl w-full max-w-md">
-    <div class="text-center mb-8">
-      <h1 class="text-2xl font-bold text-gray-800"><i class="fas fa-calendar-check mr-2"></i>订阅管理系统</h1>
-      <p class="text-gray-600 mt-2">登录管理您的订阅提醒</p>
+<body>
+  <nav class="ds-nav" aria-label="顶部导航">
+    <div class="ds-nav-bg"></div>
+    <div class="ds-page-frame">
+      <div class="ds-nav-layout">
+        <a class="ds-brand" href="/">
+          <span class="ds-brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <rect x="12" y="16" width="40" height="34" rx="7" stroke="var(--accent-color)" stroke-width="4.5"/>
+              <path d="M12 27h40M23 11v10M41 11v10" stroke="currentColor" stroke-opacity=".78" stroke-width="4" stroke-linecap="round"/>
+              <path d="M23 39l6 6 12-12" stroke="var(--online)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="ds-brand-text">SubsTracker</span>
+        </a>
+        <div></div>
+        <div class="ds-nav-actions">
+          <div id="dsThemeMenuSlot"></div>
+        </div>
+      </div>
     </div>
-    
-    <form id="loginForm" class="space-y-6">
-      <div>
-        <label for="username" class="block text-sm font-medium text-gray-700 mb-1">
-          <i class="fas fa-user mr-2"></i>用户名
-        </label>
-        <input type="text" id="username" name="username" autocomplete="username" required
-          class="input-field w-full px-4 py-3 rounded-lg text-gray-700 focus:outline-none">
+  </nav>
+  <div class="ds-nav-spacer" aria-hidden="true"></div>
+
+  <main class="login-stage">
+    <section class="login-card glass-card ds-card" aria-label="管理员登录">
+      <div class="login-card-head">
+        <div class="login-emblem" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+            <rect x="12" y="16" width="40" height="34" rx="7" stroke="#3b82f6" stroke-width="4.2"/>
+            <path d="M12 27h40M23 11v10M41 11v10" stroke="#ededed" stroke-opacity=".82" stroke-width="3.8" stroke-linecap="round"/>
+            <path d="M23 39l6 6 12-12" stroke="#10b981" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="eyebrow">SUBSTRACKER</span>
+          <h1>登录订阅管理系统</h1>
+        </div>
       </div>
-      
-      <div>
-        <label for="password" class="block text-sm font-medium text-gray-700 mb-1">
-          <i class="fas fa-lock mr-2"></i>密码
-        </label>
-        <input type="password" id="password" name="password" autocomplete="current-password" required
-          class="input-field w-full px-4 py-3 rounded-lg text-gray-700 focus:outline-none">
+
+      <div class="login-card-body">
+        <p class="login-desc">输入管理员账号与密码登录控制台，管理订阅周期与到期提醒。</p>
+        <div id="errorMsg" class="form-alert" role="alert"></div>
+        <form id="loginForm">
+          <div class="field">
+            <label for="username">账号</label>
+            <input type="text" id="username" name="username" class="input" placeholder="输入管理员账号" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+          </div>
+          <div class="field">
+            <label for="password">密码</label>
+            <div class="pw-wrap">
+              <input type="password" id="password" name="password" class="input" placeholder="输入登录密码" autocomplete="current-password" required>
+              <button type="button" class="pw-toggle" id="pwToggle" aria-label="显示密码" aria-pressed="false">显示</button>
+            </div>
+          </div>
+          <button type="submit" class="submit-btn" id="loginSubmitBtn">
+            <span id="loginBtnLabel">登录控制台</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        <p class="default-tip">
+          若仍使用默认账号 <code>admin</code> / <code>password</code>，登录后请在「系统配置」修改密码。
+        </p>
       </div>
-      
-      <button type="submit" 
-        class="btn-primary w-full py-3 rounded-lg text-white font-medium focus:outline-none">
-        <i class="fas fa-sign-in-alt mr-2"></i>登录
-      </button>
-      
-      <div id="errorMsg" class="text-red-500 text-center text-sm min-h-5" role="alert"></div>
-      <p class="text-xs text-yellow-700 text-center mt-3 leading-relaxed">
-        若仍使用默认账号 <code>admin</code> / <code>password</code>，登录后请立即在「系统配置」修改密码。
-      </p>
-    </form>
-  </div>
+
+      <div class="login-card-foot">
+        <span class="status-dot"></span>
+        <span>Cloudflare Workers · 定时到期自动提醒</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="ds-footer">
+    <div class="ds-footer-in">
+      <span>SubsTracker · 订阅管理系统</span>
+      <span>独立账号访问控制</span>
+    </div>
+  </footer>
 
   <script>
-    document.getElementById('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const username = document.getElementById('username').value;
-      const password = document.getElementById('password').value;
-      const errorEl = document.getElementById('errorMsg');
-      errorEl.textContent = '';
-      
-      const button = e.target.querySelector('button[type="submit"]');
-      const originalContent = button.innerHTML;
-      button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>登录中...';
-      button.disabled = true;
-      
-      try {
-        const response = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
-        
-        const result = await response.json().catch(() => ({}));
-        
-        if (response.ok && result.success) {
-          window.location.href = '/admin';
-        } else {
-          errorEl.textContent = result.message || ('登录失败 (HTTP ' + response.status + ')');
-          button.innerHTML = originalContent;
-          button.disabled = false;
+    (function () {
+      const form = document.getElementById('loginForm');
+      const userEl = document.getElementById('username');
+      const passEl = document.getElementById('password');
+      const errEl = document.getElementById('errorMsg');
+      const btnEl = document.getElementById('loginSubmitBtn');
+      const lblEl = document.getElementById('loginBtnLabel');
+      const pwToggle = document.getElementById('pwToggle');
+
+      pwToggle.addEventListener('click', () => {
+        const show = passEl.type === 'password';
+        passEl.type = show ? 'text' : 'password';
+        pwToggle.textContent = show ? '隐藏' : '显示';
+        pwToggle.setAttribute('aria-pressed', String(show));
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errEl.textContent = '';
+        btnEl.disabled = true;
+        lblEl.textContent = '正在验证…';
+        try {
+          const response = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: userEl.value, password: passEl.value })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (response.ok && result.success) {
+            lblEl.textContent = '登录成功，正在进入…';
+            window.location.href = '/admin';
+          } else {
+            errEl.textContent = result.message || ('登录失败 (HTTP ' + response.status + ')');
+            lblEl.textContent = '登录控制台';
+            btnEl.disabled = false;
+          }
+        } catch (error) {
+          errEl.textContent = '发生错误，请稍后再试';
+          lblEl.textContent = '登录控制台';
+          btnEl.disabled = false;
         }
-      } catch (error) {
-        errorEl.textContent = '发生错误，请稍后再试';
-        button.innerHTML = originalContent;
-        button.disabled = false;
-      }
-    });
+      });
+    })();
   </script>
 </body>
 </html>

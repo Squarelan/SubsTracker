@@ -1,9 +1,9 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN" data-glass="on">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>订阅管理系统</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
@@ -351,7 +351,7 @@
 
     /* Toast 样式 */
     #toast-container {
-      position: fixed; top: 20px; right: 20px; z-index: 10000;
+      position: fixed; top: 76px; right: 20px; z-index: 10000;
       display: flex; flex-direction: column; gap: 8px; max-width: 380px;
     }
     .toast {
@@ -388,64 +388,51 @@
 <body class="bg-gray-100 min-h-screen">
   <div id="toast-container"></div>
 
-  <nav class="bg-white shadow-md relative z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-16">
-        <div class="flex items-center flex-shrink-0">
-          <div class="flex items-center">
-            <i class="fas fa-calendar-check text-indigo-600 text-2xl mr-2"></i>
-            <span class="font-bold text-xl text-gray-800">订阅管理系统</span>
-          </div>
-          <span id="systemTimeDisplay" class="ml-4 text-base text-indigo-600 font-normal hidden md:block pt-1"></span>
+  <nav class="ds-nav" aria-label="顶部导航">
+    <div class="ds-nav-bg"></div>
+    <div class="ds-page-frame">
+      <div class="ds-nav-layout">
+        <a class="ds-brand" href="/admin">
+          <span class="ds-brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <rect x="12" y="16" width="40" height="34" rx="7" stroke="var(--accent-color)" stroke-width="4.5"/>
+              <path d="M12 27h40M23 11v10M41 11v10" stroke="currentColor" stroke-opacity=".78" stroke-width="4" stroke-linecap="round"/>
+              <path d="M23 39l6 6 12-12" stroke="var(--online)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="ds-brand-text">SubsTracker</span>
+          <span id="systemTimeDisplay" class="ds-nav-clock"></span>
+        </a>
+        <div class="ds-navigation-overflow">
+          <a href="/admin/dashboard" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            <span>仪表盘</span>
+          </a>
+          <a href="/admin" class="ds-nav-link" aria-current="page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+            <span>订阅列表</span>
+          </a>
+          <a href="/admin/notify-logs" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+            <span>通知历史</span>
+          </a>
+          <a href="/admin/config" class="ds-nav-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>系统配置</span>
+          </a>
         </div>
-
-        <div class="hidden md:flex items-center space-x-4 ml-auto">
-          <a href="/admin/dashboard" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-chart-line mr-1"></i>仪表盘
-          </a>
-          <a href="/admin" class="text-indigo-600 border-b-2 border-indigo-600 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-list mr-1"></i>订阅列表
-          </a>
-          <a href="/admin/notify-logs" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-history mr-1"></i>通知历史
-          </a>
-          <a href="/admin/config" class="text-gray-700 hover:text-gray-900 border-b-2 border-transparent hover:border-gray-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-cog mr-1"></i>系统配置
-          </a>
-          <a href="/api/logout" class="text-gray-700 hover:text-red-600 border-b-2 border-transparent hover:border-red-300 px-3 py-2 rounded-md text-sm font-medium transition">
-            <i class="fas fa-sign-out-alt mr-1"></i>退出登录
+        <div class="ds-nav-actions">
+          <div id="dsThemeMenuSlot"></div>
+          <span class="ds-nav-sep hide-sm"></span>
+          <a href="/api/logout" class="ds-nav-link ds-nav-link--danger">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            <span class="hide-sm">退出登录</span>
           </a>
         </div>
-
-        <div class="flex items-center md:hidden ml-auto">
-          <button id="mobile-menu-btn" type="button" aria-expanded="false" aria-label="切换导航菜单" class="text-gray-600 hover:text-indigo-600 focus:outline-none p-2 rounded-md hover:bg-gray-100 active:bg-gray-200 transition-colors">
-            <i class="fas fa-bars text-xl"></i>
-          </button>
-        </div>
-      </div>
-    </div>
-    
-    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-b border-gray-200 w-full">
-       <div class="px-4 pt-2 pb-4 space-y-2">
-        <div id="mobileTimeDisplay" class="px-3 py-2 text-xs text-indigo-600 text-right border-b border-gray-100 mb-2"></div>
-        <a href="/admin/dashboard" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-chart-line w-6 text-center mr-2"></i>仪表盘
-        </a>
-        <a href="/admin" class="block px-3 py-3 rounded-md text-base font-medium text-indigo-600 bg-indigo-50">
-          <i class="fas fa-list w-6 text-center mr-2"></i>订阅列表
-        </a>
-        <a href="/admin/notify-logs" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-history w-6 text-center mr-2"></i>通知历史
-        </a>
-        <a href="/admin/config" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600 active:bg-indigo-100 transition-colors">
-          <i class="fas fa-cog w-6 text-center mr-2"></i>系统配置
-        </a>
-        <a href="/api/logout" class="block px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-red-50 hover:text-red-600 active:bg-red-100 transition-colors">
-          <i class="fas fa-sign-out-alt w-6 text-center mr-2"></i>退出登录
-        </a>
       </div>
     </div>
   </nav>
+  <div class="ds-nav-spacer" aria-hidden="true"></div>
   
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
@@ -1501,11 +1488,16 @@ const lunarBiz = {
         value = unit === 'hour'
           ? (maxHour != null ? maxHour : 0)
           : (maxDay != null ? maxDay : (hasOnExpiry ? 0 : -1));
+        var firstRule = activeRules[0];
         var subtitle = activeRules.length > 1
           ? '多规则触发'
-          : (activeRules[0] && activeRules[0].type === 'after_expiry'
+          : (firstRule && firstRule.type === 'after_expiry'
               ? '过期后重复提醒'
-              : (unit === 'hour' ? '小时级触发' : '精确日触发'));
+              : (firstRule && firstRule.type === 'on_expiry'
+                  ? '到期当天触发'
+                  : (firstRule && firstRule.matchMode === 'exact'
+                      ? (unit === 'hour' ? '仅该小时触发' : '仅该天精确触发')
+                      : (unit === 'hour' ? '期内小时触发' : '期内每天提醒'))));
         return { unit: unit, value: value, hasReminder: true, displayText: summary, subtitle: subtitle };
       }
 
@@ -1532,7 +1524,7 @@ const lunarBiz = {
         value: value,
         hasReminder: true,
         displayText: value === 0 ? '到期当天' : (unit === 'hour' ? '提前' + value + '小时' : '提前' + value + '天'),
-        subtitle: unit === 'hour' ? '小时级触发' : '精确日触发'
+        subtitle: unit === 'hour' ? '期内小时触发' : '期内每天提醒'
       };
     }
 
@@ -1839,7 +1831,7 @@ const lunarBiz = {
 
         const reminderHtml = '<div class="text-sm text-gray-900"><i class="fas fa-bell mr-1 text-indigo-500"></i>' +
           escapeHtml(reminder.displayText) + '</div>' +
-          '<div class="text-xs text-gray-400 mt-1">' + escapeHtml(reminder.subtitle || '精确日触发') + '</div>';
+          '<div class="text-xs text-gray-400 mt-1">' + escapeHtml(reminder.subtitle || '期内每天提醒') + '</div>';
 
         const currencySymbol = getCurrencySymbol(subscription.currency);
 
@@ -4139,14 +4131,18 @@ const lunarBiz = {
       });
     })();
   </script>
+  <footer class="ds-footer">
+    <div class="ds-footer-in">
+      <span>SubsTracker · 订阅管理系统</span>
+      <span id="dsFooterVersion"></span>
+    </div>
+  </footer>
   <script>
     // 显示版本号
     fetch('/api/version').then(r=>r.json()).then(d=>{
       if(d.version){
-        const footer=document.createElement('div');
-        footer.className='text-center text-xs text-gray-400 py-4';
-        footer.textContent='SubsTracker v'+d.version;
-        document.body.appendChild(footer);
+        const verEl=document.getElementById('dsFooterVersion');
+        if(verEl) verEl.textContent='v'+d.version;
       }
     }).catch(()=>{});
   </script>
