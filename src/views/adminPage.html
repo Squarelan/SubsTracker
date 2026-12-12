@@ -301,17 +301,15 @@
       flex-wrap: wrap;
       gap: 0.35rem;
       align-items: center;
-      justify-content: center;
-      width: 12rem;
+      justify-content: flex-start;
+      width: 14.5rem;
       max-width: 100%;
       min-width: 0;
-      margin-inline: auto;
     }
     .action-buttons-wrapper button {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 3.5rem;
       flex: 0 0 auto;
     }
     .responsive-table td[data-label="操作"] { vertical-align: middle; }
@@ -1718,36 +1716,31 @@ const lunarBiz = {
         const row = document.createElement('tr');
         row.className = subscription.isActive === false ? 'hover:bg-gray-50 bg-gray-100' : 'hover:bg-gray-50';
 
-        const calendarTypeHtml = subscription.useLunar
-          ? '<div class="text-xs text-purple-600 mt-1">日历类型：农历</div>'
-          : '<div class="text-xs text-gray-600 mt-1">日历类型：公历</div>';
-
+        const calendarLabel = subscription.useLunar ? '农历' : '公历';
         const { daysDiff, reminder, isExpired, isSoon } = computeSubTiming(subscription);
 
         let statusHtml = '';
         if (!subscription.isActive) {
-          statusHtml = '<span class="px-2 py-1 text-xs font-medium rounded-full text-white bg-gray-500"><i class="fas fa-pause-circle mr-1"></i>已停用</span>';
+          statusHtml = '<span class="ds-pill ds-pill-muted"><span class="ds-dot"></span>已停用</span>';
         } else if (isExpired) {
-          statusHtml = '<span class="px-2 py-1 text-xs font-medium rounded-full text-white bg-red-500"><i class="fas fa-exclamation-circle mr-1"></i>已过期</span>';
+          statusHtml = '<span class="ds-pill ds-pill-danger"><span class="ds-dot"></span>已过期</span>';
         } else if (isSoon) {
-          statusHtml = '<span class="px-2 py-1 text-xs font-medium rounded-full text-white bg-yellow-500"><i class="fas fa-exclamation-triangle mr-1"></i>即将到期</span>';
+          statusHtml = '<span class="ds-pill ds-pill-warn"><span class="ds-dot"></span>即将到期</span>';
         } else {
-          statusHtml = '<span class="px-2 py-1 text-xs font-medium rounded-full text-white bg-green-500"><i class="fas fa-check-circle mr-1"></i>正常</span>';
+          statusHtml = '<span class="ds-pill ds-pill-ok"><span class="ds-dot"></span>正常</span>';
         }
 
         let periodText = '';
         if (subscription.periodValue && subscription.periodUnit) {
           const unitMap = { day: '天', month: '月', year: '年' };
-          let periodLabel = subscription.periodValue + ' ' + (unitMap[subscription.periodUnit] || subscription.periodUnit);
+          let periodLabel = subscription.periodValue + (unitMap[subscription.periodUnit] || subscription.periodUnit);
           if (subscription.periodUnit === 'month' && Number(subscription.periodValue) === 3) periodLabel = '季度';
           if (subscription.periodUnit === 'month' && Number(subscription.periodValue) === 6) periodLabel = '半年';
-          if (subscription.endOfMonth && !subscription.useLunar) periodLabel += ' · 月末';
+          if (subscription.endOfMonth && !subscription.useLunar) periodLabel += '·月末';
           periodText = periodLabel;
         }
 
-        const autoRenewIcon = subscription.autoRenew !== false
-          ? '<i class="fas fa-sync-alt text-blue-500 mr-1" title="自动续订"></i>'
-          : '<i class="fas fa-ban text-gray-400 mr-1" title="不自动续订"></i>';
+        const renewLabel = subscription.autoRenew !== false ? '自动续订' : '手动续订';
 
         let lunarExpiryText = '';
         let startLunarText = '';
@@ -1787,105 +1780,100 @@ const lunarBiz = {
           if (notes.length > 50) {
             const truncatedNotes = escapeHtml(notes.substring(0, 50)) + '...';
             notesHtml = '<div class="notes-container">' +
-              '<div class="notes-text text-xs text-gray-500" data-full-notes="' + escapeHtml(notes).replace(/"/g, '&quot;') + '">' +
+              '<div class="notes-text text-xs text-gray-500 mt-0.5" data-full-notes="' + escapeHtml(notes).replace(/"/g, '&quot;') + '">' +
                 truncatedNotes +
               '</div>' +
               '<div class="notes-tooltip"></div>' +
             '</div>';
           } else {
-            notesHtml = '<div class="text-xs text-gray-500">' + escapeHtml(notes) + '</div>';
+            notesHtml = '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml(notes) + '</div>';
           }
         }
 
-        // 构造HTML字符串 (减少了函数调用)
-        const nameHtml = createHoverText(subscription.name, 20, 'text-sm font-medium text-gray-900');
-        const typeHtml = createHoverText(subscription.customType || '其他', 15, 'text-sm text-gray-900');
-        const periodHtml = periodText ? createHoverText('周期: ' + periodText, 20, 'text-xs text-gray-500 mt-1') : '';
-        const modeLabel = (subscription.subscriptionMode === 'reset') ? '到期重置' : '循环订阅';
-        const modeIconClass = (subscription.subscriptionMode === 'reset') ? 'fa-hourglass-end' : 'fa-sync';
-        const modeColorClass = (subscription.subscriptionMode === 'reset') ? 'text-yellow-600' : 'text-blue-500';
-        const modeHtml = '<div class="text-xs ' + modeColorClass + ' mt-1"><i class="fas ' + modeIconClass + ' mr-1"></i>' + modeLabel + '</div>';
+        const nameHtml = createHoverText(subscription.name, 22, 'text-sm font-semibold text-gray-900');
+        const typeTitle = (subscription.customType || '其他') + (periodText ? ' · ' + periodText : '');
+        const typeHtml = createHoverText(typeTitle, 20, 'text-sm font-medium text-gray-900');
+        const modeLabel = (subscription.subscriptionMode === 'reset') ? '到期重置' : '循环';
+        const metaLineHtml = '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml(modeLabel + ' · ' + renewLabel + ' · ' + calendarLabel) + '</div>';
 
         const categoryTokens = normalizeCategoryTokens(subscription.category);
         const categoryHtml = categoryTokens.length
-          ? '<div class="flex flex-wrap gap-2 mt-2">' + categoryTokens.map(cat =>
-              '<span class="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs rounded-full"><i class="fas fa-tag mr-1"></i>' + escapeHtml(cat) + '</span>'
+          ? '<div class="flex flex-wrap gap-1.5 mt-1.5">' + categoryTokens.map(cat =>
+              '<span class="ds-tag">' + escapeHtml(cat) + '</span>'
             ).join('') + '</div>'
           : '';
 
-        // 复用外部的 format 对象
         const expiryDateText = formatDateInTimezone(subscription.expiryDate, globalTimezone);
-        const lunarHtml = lunarExpiryText ? createHoverText('农历: ' + lunarExpiryText, 25, 'text-xs text-blue-600 mt-1') : '';
+        const lunarHtml = lunarExpiryText ? createHoverText('农历 ' + lunarExpiryText, 25, 'text-xs text-indigo-600 mt-0.5') : '';
 
         let daysLeftText = '';
+        let daysLeftCls = 'ds-days-ok';
         if (daysDiff < 0) {
           daysLeftText = '已过期 ' + Math.abs(daysDiff) + ' 天';
+          daysLeftCls = 'ds-days-danger';
         } else if (daysDiff === 0) {
           daysLeftText = '今天到期';
+          daysLeftCls = 'ds-days-warn';
         } else {
           daysLeftText = '还剩 ' + daysDiff + ' 天';
+          if (isSoon) daysLeftCls = 'ds-days-warn';
         }
 
         const startDateText = subscription.startDate
-          ? '开始: ' + formatDateInTimezone(subscription.startDate, globalTimezone) + (startLunarText ? ' (' + startLunarText + ')' : '')
+          ? '始于 ' + formatDateInTimezone(subscription.startDate, globalTimezone) + (startLunarText ? ' (' + startLunarText + ')' : '')
           : '';
-        const startDateHtml = startDateText ? createHoverText(startDateText, 30, 'text-xs text-gray-500 mt-1') : '';
+        const startDateHtml = startDateText ? createHoverText(startDateText, 30, 'text-xs text-gray-400 mt-0.5') : '';
 
-        const reminderHtml = '<div class="text-sm text-gray-900"><i class="fas fa-bell mr-1 text-indigo-500"></i>' +
+        const reminderHtml = '<div class="text-sm font-medium text-gray-900">' +
           escapeHtml(reminder.displayText) + '</div>' +
-          '<div class="text-xs text-gray-400 mt-1">' + escapeHtml(reminder.subtitle || '期内每天提醒') + '</div>';
+          '<div class="text-xs text-gray-400 mt-0.5">' + escapeHtml(reminder.subtitle || '期内每天提醒') + '</div>';
 
         const currencySymbol = getCurrencySymbol(subscription.currency);
 
         const hasAmount = subscription.amount !== null && subscription.amount !== undefined && subscription.amount !== '' && !Number.isNaN(Number(subscription.amount));
         const amountHtml = hasAmount
-          ? '<div class="flex items-center gap-1">' +
-              '<span class="text-xs text-gray-500 font-bold">' + escapeHtml(currencySymbol) + '</span>' +
-              '<span class="text-sm font-medium text-gray-900">' + Number(subscription.amount).toFixed(2) + '</span>' +
+          ? '<div class="ds-mono-num flex items-baseline gap-0.5">' +
+              '<span class="text-xs text-gray-500">' + escapeHtml(currencySymbol) + '</span>' +
+              '<span class="text-sm font-semibold text-gray-900">' + Number(subscription.amount).toFixed(2) + '</span>' +
             '</div>'
-          : '<span class="text-xs text-gray-400">未设置</span>';
+          : '<span class="text-xs text-gray-400">—</span>';
 
         const safeId = escapeHtml(subscription.id);
 
         row.innerHTML =
-          '<td data-label="名称" class="px-4 py-3"><div class="td-content-wrapper">' +
+          '<td data-label="名称" class="px-4 py-3.5"><div class="td-content-wrapper">' +
             nameHtml +
             notesHtml +
           '</div></td>' +
-          '<td data-label="类型" class="px-4 py-3"><div class="td-content-wrapper space-y-1">' +
-            '<div class="flex items-center gap-1">' +
-              '<i class="fas fa-layer-group text-gray-400"></i>' +
-              typeHtml +
-            '</div>' +
-            (periodHtml ? '<div class="flex items-center gap-1">' + autoRenewIcon + periodHtml + '</div>' : '') +
-            modeHtml +
+          '<td data-label="类型" class="px-4 py-3.5"><div class="td-content-wrapper">' +
+            typeHtml +
+            metaLineHtml +
             categoryHtml +
-            calendarTypeHtml +
           '</div></td>' +
-          '<td data-label="到期" class="px-4 py-3"><div class="td-content-wrapper">' +
-            '<div class="text-sm text-gray-900">' + escapeHtml(expiryDateText) + '</div>' +
+          '<td data-label="到期" class="px-4 py-3.5"><div class="td-content-wrapper">' +
+            '<div class="ds-mono-num text-sm font-semibold text-gray-900">' + escapeHtml(expiryDateText) + '</div>' +
+            '<div class="text-xs ' + daysLeftCls + ' mt-0.5">' + escapeHtml(daysLeftText) + '</div>' +
             lunarHtml +
-            '<div class="text-xs text-gray-500 mt-1">' + escapeHtml(daysLeftText) + '</div>' +
             startDateHtml +
           '</div></td>' +
-          '<td data-label="金额" class="px-4 py-3"><div class="td-content-wrapper">' +
+          '<td data-label="金额" class="px-4 py-3.5"><div class="td-content-wrapper">' +
             amountHtml +
           '</div></td>' +
-          '<td data-label="提醒" class="px-4 py-3"><div class="td-content-wrapper">' +
+          '<td data-label="提醒" class="px-4 py-3.5"><div class="td-content-wrapper">' +
             reminderHtml +
           '</div></td>' +
-          '<td data-label="状态" class="px-4 py-3"><div class="td-content-wrapper">' + statusHtml + '</div></td>' +
-          '<td data-label="操作" class="px-4 py-3">' +
+          '<td data-label="状态" class="px-4 py-3.5"><div class="td-content-wrapper">' + statusHtml + '</div></td>' +
+          '<td data-label="操作" class="px-4 py-3.5">' +
             '<div class="action-buttons-wrapper">' +
-              '<button class="edit btn-primary text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '"><i class="fas fa-edit mr-1"></i>编辑</button>' +
-              '<button class="clone btn-clone text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '" title="克隆为新订阅"><i class="fas fa-copy mr-1"></i>克隆</button>' +
-              '<button class="view-history btn-history text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '" title="查看支付历史"><i class="fas fa-history mr-1"></i>历史</button>' +
-              '<button class="test-notify btn-info text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '"><i class="fas fa-paper-plane mr-1"></i>测试</button>' +
-              '<button class="renew-now btn-success text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '" title="立即续订一个周期"><i class="fas fa-sync-alt mr-1"></i>续订</button>' +
-              '<button class="delete btn-danger text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '"><i class="fas fa-trash-alt mr-1"></i>删除</button>' +
+              '<button type="button" class="edit ds-row-btn ds-row-btn--accent" data-id="' + safeId + '"><i class="fas fa-pen"></i>编辑</button>' +
+              '<button type="button" class="renew-now ds-row-btn ds-row-btn--ok" data-id="' + safeId + '" title="立即续订一个周期"><i class="fas fa-sync-alt"></i>续订</button>' +
+              '<button type="button" class="test-notify ds-row-btn ds-row-btn--accent" data-id="' + safeId + '"><i class="fas fa-paper-plane"></i>测试</button>' +
+              '<button type="button" class="view-history ds-row-btn" data-id="' + safeId + '" title="查看支付历史"><i class="fas fa-history"></i>历史</button>' +
+              '<button type="button" class="clone ds-row-btn" data-id="' + safeId + '" title="克隆为新订阅"><i class="fas fa-copy"></i>克隆</button>' +
               (subscription.isActive
-                ? '<button class="toggle-status btn-warning text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '" data-action="deactivate"><i class="fas fa-pause-circle mr-1"></i>停用</button>'
-                : '<button class="toggle-status btn-success text-white px-2 py-1 rounded text-xs whitespace-nowrap" data-id="' + safeId + '" data-action="activate"><i class="fas fa-play-circle mr-1"></i>启用</button>') +
+                ? '<button type="button" class="toggle-status ds-row-btn ds-row-btn--warn" data-id="' + safeId + '" data-action="deactivate"><i class="fas fa-pause"></i>停用</button>'
+                : '<button type="button" class="toggle-status ds-row-btn ds-row-btn--ok" data-id="' + safeId + '" data-action="activate"><i class="fas fa-play"></i>启用</button>') +
+              '<button type="button" class="delete ds-row-btn ds-row-btn--danger" data-id="' + safeId + '"><i class="fas fa-trash"></i>删除</button>' +
             '</div>' +
           '</td>';
 
