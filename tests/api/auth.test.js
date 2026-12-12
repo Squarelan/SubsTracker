@@ -45,8 +45,12 @@ describe('POST /api/login', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(res.headers.get('Set-Cookie') || '').toMatch(/token=/);
-    expect(res.headers.get('Set-Cookie') || '').toMatch(/HttpOnly/i);
+    const setCookie = res.headers.get('Set-Cookie') || '';
+    expect(setCookie).toMatch(/token=/);
+    expect(setCookie).toMatch(/HttpOnly/i);
+    expect(setCookie).toMatch(/Max-Age=2592000/);
+    expect(setCookie).toMatch(/SameSite=Lax/i);
+    expect(setCookie).toMatch(/Expires=/i);
   });
 
   it('错误密码 → success=false', async () => {
@@ -124,8 +128,8 @@ describe('JWT 单元', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     const token = await generateJWT('admin', 'sec');
-    // 推进超过 24h
-    vi.setSystemTime(new Date('2026-01-03T00:00:00Z'));
+    // 推进超过 30 天持久化有效期
+    vi.setSystemTime(new Date('2026-02-05T00:00:00Z'));
     expect(await verifyJWT(token, 'sec')).toBeNull();
   });
 
@@ -164,7 +168,7 @@ describe('受保护路由鉴权', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     const token = await generateJWT('admin', 'test-secret-key');
-    vi.setSystemTime(new Date('2026-01-03T00:00:00Z'));
+    vi.setSystemTime(new Date('2026-02-05T00:00:00Z'));
     const res = await app.request(
       '/api/config',
       { headers: { Cookie: 'token=' + token } },
@@ -184,5 +188,25 @@ describe('受保护路由鉴权', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+  });
+
+  it('访问管理页时，剩余有效期不足 15 天自动滑动续期 30 天 Cookie', async () => {
+    await seedAdmin();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const token = await generateJWT('admin', 'test-secret-key');
+
+    // 刚登录（剩余 30 天）不重复下发 Set-Cookie
+    const freshRes = await app.request('/admin', { headers: { Cookie: 'token=' + token } }, env);
+    expect(freshRes.status).toBe(200);
+    expect(freshRes.headers.get('Set-Cookie')).toBeNull();
+
+    // 16 天后（剩余 14 天 < 15 天阈值）自动滑动续期
+    vi.setSystemTime(new Date('2026-01-17T00:00:00Z'));
+    const renewedRes = await app.request('/admin', { headers: { Cookie: 'token=' + token } }, env);
+    expect(renewedRes.status).toBe(200);
+    const renewedCookie = renewedRes.headers.get('Set-Cookie') || '';
+    expect(renewedCookie).toMatch(/token=/);
+    expect(renewedCookie).toMatch(/Max-Age=2592000/);
   });
 });

@@ -1,4 +1,6 @@
 import {
+  AUTH_TTL_SECONDS,
+  AUTH_REFRESH_THRESHOLD_SECONDS,
   generateJWT,
   verifyJWT,
   constantTimeEqual,
@@ -19,8 +21,17 @@ function getClientIp(request) {
   return 'unknown';
 }
 
-function buildAuthCookie(token) {
-  return 'token=' + token + '; HttpOnly; Secure; Path=/; SameSite=Strict; Max-Age=86400';
+function buildAuthCookie(token, maxAge = AUTH_TTL_SECONDS) {
+  const expires = new Date(Date.now() + maxAge * 1000).toUTCString();
+  return `token=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${maxAge}; Expires=${expires}`;
+}
+
+async function maybeRefreshAuthCookie(user, config) {
+  if (!user || !config || !config.JWT_SECRET) return null;
+  const remaining = Number(user.exp) - Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(remaining) || remaining >= AUTH_REFRESH_THRESHOLD_SECONDS) return null;
+  const freshToken = await generateJWT(user.username, config.JWT_SECRET);
+  return buildAuthCookie(freshToken);
 }
 
 async function checkRateLimit(env, ip) {
@@ -127,7 +138,7 @@ function handleLogout() {
     status: 302,
     headers: {
       'Location': '/',
-      'Set-Cookie': 'token=; HttpOnly; Secure; Path=/; SameSite=Strict; Max-Age=0'
+      'Set-Cookie': 'token=; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
     }
   });
 }
@@ -141,4 +152,4 @@ async function getUserFromRequest(request, env, preloadedConfig = null) {
   return { user, config };
 }
 
-export { handleLogin, handleLogout, getUserFromRequest, buildAuthCookie };
+export { handleLogin, handleLogout, getUserFromRequest, buildAuthCookie, maybeRefreshAuthCookie };

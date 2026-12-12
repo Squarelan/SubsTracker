@@ -69,9 +69,12 @@ function base64ToUtf8(input) {
   return new TextDecoder().decode(bytes);
 }
 
-async function generateJWT(username, secret) {
+const AUTH_TTL_SECONDS = 30 * 86400; // 30 天持久化登录
+const AUTH_REFRESH_THRESHOLD_SECONDS = 15 * 86400; // 剩余不足 15 天时自动滑动续期
+
+async function generateJWT(username, secret, ttlSeconds = AUTH_TTL_SECONDS) {
   const header = { alg: 'HS256', typ: 'JWT' };
-  const payload = { username, exp: Math.floor(Date.now() / 1000) + 86400 };
+  const payload = { username, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
 
   const base64Header = utf8ToBase64Url(JSON.stringify(header));
   const base64Payload = utf8ToBase64Url(JSON.stringify(payload));
@@ -172,4 +175,12 @@ async function verifyPassword(password, stored) {
   }
 }
 
-export { generateJWT, verifyJWT, constantTimeEqual, hashPassword, verifyPassword };
+export {
+  AUTH_TTL_SECONDS,
+  AUTH_REFRESH_THRESHOLD_SECONDS,
+  generateJWT,
+  verifyJWT,
+  constantTimeEqual,
+  hashPassword,
+  verifyPassword
+};
