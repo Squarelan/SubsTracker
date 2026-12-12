@@ -231,10 +231,10 @@ describe('emailChannel DStatus HTML 模板', () => {
     expect(html).toContain('Talkatone&lt;号码&gt;保号');
     expect(html).not.toContain('**');
     expect(html).not.toContain('linear-gradient(135deg, #667eea');
-    expect(html).toContain('prefers-color-scheme: dark');
     expect(html).not.toContain('meta name="color-scheme"');
     expect(html).not.toContain('bgcolor=');
-    expect(html).toContain('[data-ogsc]');
+    expect(html).not.toContain('background-color: #ffffff');
+    expect(html).toContain('rgba(128, 128, 128, 0.08)');
     expect(html).toContain('发送时间: 2026/12/12 22:00:35');
   });
 });

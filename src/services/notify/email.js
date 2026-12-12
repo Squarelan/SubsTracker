@@ -109,9 +109,10 @@ function renderContentBlocks(content) {
 
 /**
  * 构造扁平单层 DStatus 风格 HTML 邮件模板（无容器套容器）。
- * 遵循与原模板一致的纯 <style> 类配色方案（不声明 color-scheme meta、不锁定行内背景/文字色），
- * 使 QQ 邮箱 iOS/Android 在白天/黑夜模式间原生自动切换，同时附带 @media (prefers-color-scheme: dark)
- * 与 Outlook [data-ogsc] 规则适配支持媒体查询的客户端。
+ * 采用「无硬编码黑白底色 + 半透明中性色 rgba 叠加 + 继承客户端原生文字色」方案：
+ * - 不在 body/卡片上写死 #ffffff 或 #000000，也不写 color-scheme / prefers-color-scheme 与客户端抢控制权；
+ * - 客户端切白天模式（白底黑字）时自然呈现浅灰卡片 + 细边 + 深色文字；
+ * - 客户端切黑夜模式（如 QQ 邮箱 iOS 纯黑底白字）时自然叠加成 #0a0a0a DStatus 暗色卡片 + 细边 + 浅色文字。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
@@ -131,25 +132,23 @@ function buildHtml(title, content, timezone) {
   body {
     margin: 0;
     padding: 0;
-    background-color: #f5f5f5;
-    color: #1e293b;
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   .ds-outer {
-    padding: 24px 12px;
+    padding: 20px 12px;
   }
   .ds-card {
     max-width: 580px;
     margin: 0 auto;
-    background-color: #ffffff;
-    border: 1px solid #e5e7eb;
+    background-color: rgba(128, 128, 128, 0.08);
+    border: 1px solid rgba(128, 128, 128, 0.26);
     border-radius: 12px;
     overflow: hidden;
   }
   .ds-head {
     padding: 20px 24px 16px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.18);
   }
   .ds-eyebrow {
     font-size: 11px;
@@ -164,7 +163,6 @@ function buildHtml(title, content, timezone) {
     font-size: 18px;
     font-weight: 700;
     line-height: 1.35;
-    color: #0f172a;
     letter-spacing: -0.015em;
   }
   .ds-body {
@@ -173,13 +171,12 @@ function buildHtml(title, content, timezone) {
   .ds-sub-section--sep {
     margin-top: 18px;
     padding-top: 18px;
-    border-top: 1px solid #e5e7eb;
+    border-top: 1px solid rgba(128, 128, 128, 0.24);
   }
   .ds-sub-title {
     font-size: 15.5px;
     font-weight: 700;
     line-height: 1.4;
-    color: #0f172a;
     padding-left: 10px;
     border-left: 3px solid #3b82f6;
     margin-bottom: 10px;
@@ -197,7 +194,7 @@ function buildHtml(title, content, timezone) {
     vertical-align: top;
     font-size: 12.5px;
     line-height: 1.55;
-    color: #64748b;
+    opacity: 0.62;
     white-space: nowrap;
   }
   .ds-kv-val, .ds-status-ok, .ds-status-warn, .ds-status-danger {
@@ -205,33 +202,34 @@ function buildHtml(title, content, timezone) {
     vertical-align: top;
     font-size: 13.5px;
     line-height: 1.55;
-    color: #0f172a;
     word-break: break-word;
   }
   .ds-kv-strong { font-weight: 600; }
-  .ds-bold { color: #0f172a; font-weight: 700; }
-  .ds-row-line { border-bottom: 1px solid #eef2f6; }
-  .ds-status-ok { color: #059669; }
-  .ds-status-warn { color: #d97706; }
-  .ds-status-danger { color: #dc2626; }
+  .ds-bold { font-weight: 700; }
+  .ds-row-line { border-bottom: 1px solid rgba(128, 128, 128, 0.16); }
+  .ds-status-ok { color: #10b981; }
+  .ds-status-warn { color: #f59e0b; }
+  .ds-status-danger { color: #ef4444; }
   .ds-plain {
     font-size: 14px;
     line-height: 1.65;
-    color: #1e293b;
   }
   .ds-note {
     margin: 16px 0 2px;
     font-size: 12px;
     line-height: 1.6;
-    color: #64748b;
+    opacity: 0.62;
   }
   .ds-foot {
     padding: 13px 24px;
-    background-color: #f8fafc;
-    border-top: 1px solid #f1f5f9;
+    background-color: rgba(128, 128, 128, 0.06);
+    border-top: 1px solid rgba(128, 128, 128, 0.18);
     font-size: 12px;
     line-height: 1.5;
-    color: #64748b;
+  }
+  .ds-foot-text {
+    opacity: 0.68;
+    vertical-align: middle;
   }
   .ds-dot {
     display: inline-block;
@@ -248,27 +246,6 @@ function buildHtml(title, content, timezone) {
     .ds-body { padding: 14px 16px 10px; }
     .ds-foot { padding: 11px 16px; }
   }
-  @media (prefers-color-scheme: dark) {
-    body { background-color: #000000 !important; color: #ededed !important; }
-    .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
-    .ds-head { border-bottom-color: #1f1f1f !important; }
-    .ds-title, .ds-sub-title, .ds-bold { color: #f5f5f5 !important; }
-    .ds-sub-section--sep { border-top-color: #262626 !important; }
-    .ds-row-line { border-bottom-color: #1f1f1f !important; }
-    .ds-kv-key, .ds-note { color: #8e8e95 !important; }
-    .ds-kv-val, .ds-plain { color: #e5e5e5 !important; }
-    .ds-status-ok { color: #34d399 !important; }
-    .ds-status-warn { color: #fbbf24 !important; }
-    .ds-status-danger { color: #f87171 !important; }
-    .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8e8e95 !important; }
-  }
-  [data-ogsc] .ds-card, [data-ogsb] .ds-card { background-color: #0a0a0a !important; border-color: #262626 !important; }
-  [data-ogsc] .ds-title, [data-ogsc] .ds-sub-title, [data-ogsc] .ds-bold { color: #f5f5f5 !important; }
-  [data-ogsc] .ds-kv-key, [data-ogsc] .ds-note, [data-ogsc] .ds-foot { color: #8e8e95 !important; }
-  [data-ogsc] .ds-kv-val, [data-ogsc] .ds-plain { color: #e5e5e5 !important; }
-  [data-ogsc] .ds-status-ok { color: #34d399 !important; }
-  [data-ogsc] .ds-status-warn { color: #fbbf24 !important; }
-  [data-ogsc] .ds-status-danger { color: #f87171 !important; }
 </style>
 </head>
 <body>
@@ -282,7 +259,7 @@ function buildHtml(title, content, timezone) {
       ${bodyHtml}
       <p class="ds-note">此邮件由 SubsTracker 自动发送，请及时确认相关订阅与续费状态。</p>
     </div>
-    <div class="ds-foot"><span class="ds-dot"></span><span>${escapeHtml(metaText)}</span></div>
+    <div class="ds-foot"><span class="ds-dot"></span><span class="ds-foot-text">${escapeHtml(metaText)}</span></div>
   </div>
 </div>
 </body>
