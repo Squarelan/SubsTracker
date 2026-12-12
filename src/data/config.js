@@ -41,7 +41,8 @@ const DEFAULT_CONFIG = {
   NTFY_TOKEN: '',
   WPUSH_APIKEY: '',
   WPUSH_CHANNEL: '',
-  WPUSH_TOPIC_CODE: ''
+  WPUSH_TOPIC_CODE: '',
+  REMINDER_RULE_TEMPLATES: []
 };
 
 const REVISION = Symbol('configRevision');

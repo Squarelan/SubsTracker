@@ -2,7 +2,12 @@ import { getConfig, updateConfig } from '../../data/config.js';
 import { generateJWT, hashPassword } from '../../core/auth.js';
 import { isValidTimezone } from '../../core/time.js';
 import { buildAuthCookie } from './auth.js';
-import { generateRandomSecret, parseJsonObject, sanitizeNotificationHours } from '../utils.js';
+import {
+  generateRandomSecret,
+  parseJsonObject,
+  sanitizeNotificationHours,
+  sanitizeReminderRuleTemplates
+} from '../utils.js';
 
 // 这些字段可能包含 token/密钥，绝不下发到浏览器
 const SECRET_FIELDS = [
@@ -177,6 +182,11 @@ async function handleUpdateConfig(request, env) {
         next.NOTIFICATION_HOURS = sanitizeNotificationHours(newConfig.NOTIFICATION_HOURS);
       } else if (!Array.isArray(next.NOTIFICATION_HOURS)) {
         next.NOTIFICATION_HOURS = [];
+      }
+      if (newConfig.REMINDER_RULE_TEMPLATES !== undefined) {
+        next.REMINDER_RULE_TEMPLATES = sanitizeReminderRuleTemplates(newConfig.REMINDER_RULE_TEMPLATES);
+      } else if (!Array.isArray(next.REMINDER_RULE_TEMPLATES)) {
+        next.REMINDER_RULE_TEMPLATES = [];
       }
       credentialsChanged = nextUsername !== config.ADMIN_USERNAME;
       if (passwordHash) {

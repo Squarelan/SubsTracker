@@ -149,6 +149,55 @@ describe('POST /api/config', () => {
     const cfg = await newCheck.json();
     expect(cfg.IS_DEFAULT_PASSWORD).toBe(false);
   });
+
+  it('支持保存/读取/清理自定义提醒规则模版，且保存其他配置不覆盖已有模版', async () => {
+    const cookie = await loginCookie();
+
+    const saveRes = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          REMINDER_RULE_TEMPLATES: [
+            {
+              id: 'tpl-phone',
+              name: '保号卡每天催',
+              rules: [
+                { type: 'before_expiry', value: 7, unit: 'days', matchMode: 'range', isEnabled: true },
+                { type: 'on_expiry', value: 0, unit: 'days', isEnabled: true }
+              ]
+            },
+            // 空名称/无规则非法项应被过滤
+            { id: 'bad', name: '   ', rules: [{ type: 'on_expiry' }] }
+          ]
+        })
+      },
+      env
+    );
+    expect(saveRes.status).toBe(200);
+    expect((await saveRes.json()).success).toBe(true);
+
+    // 修改其他配置（未携带 REMINDER_RULE_TEMPLATES）不应清空模版
+    const otherRes = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ TIMEZONE: 'Asia/Tokyo' })
+      },
+      env
+    );
+    expect(otherRes.status).toBe(200);
+
+    const getRes = await app.request('/api/config', { headers: { Cookie: cookie } }, env);
+    const cfg = await getRes.json();
+    expect(cfg.TIMEZONE).toBe('Asia/Tokyo');
+    expect(cfg.REMINDER_RULE_TEMPLATES).toHaveLength(1);
+    expect(cfg.REMINDER_RULE_TEMPLATES[0].name).toBe('保号卡每天催');
+    expect(cfg.REMINDER_RULE_TEMPLATES[0].rules).toHaveLength(2);
+    expect(cfg.REMINDER_RULE_TEMPLATES[0].rules[0].matchMode).toBe('range');
+  });
 });
 
 describe('POST /api/test-notification (WPUSH)', () => {

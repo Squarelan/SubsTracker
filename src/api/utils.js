@@ -103,11 +103,65 @@ function sanitizeNotificationHours(input) {
   return result;
 }
 
+const VALID_RULE_TYPES = new Set(['before_expiry', 'on_expiry', 'after_expiry']);
+const VALID_RULE_UNITS = new Set(['days', 'hours']);
+const VALID_REPEAT_UNTIL = new Set(['renewed', 'acknowledged', 'never']);
+
+function sanitizeReminderRuleTemplates(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  const seenIds = new Set();
+  for (const item of input) {
+    if (out.length >= 30) break;
+    if (!item || typeof item !== 'object') continue;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 40) : '';
+    if (!name || !Array.isArray(item.rules)) continue;
+
+    const rules = [];
+    for (const r of item.rules) {
+      if (rules.length >= 20) break;
+      if (!r || typeof r !== 'object') continue;
+      const type = VALID_RULE_TYPES.has(r.type) ? r.type : 'before_expiry';
+      const unit = VALID_RULE_UNITS.has(r.unit) ? r.unit : 'days';
+      const rawVal = Number(r.value);
+      const value = type === 'before_expiry' && Number.isFinite(rawVal)
+        ? Math.max(0, Math.min(3650, Math.floor(rawVal)))
+        : 0;
+      const rawRepeat = Number(r.repeatInterval);
+      const repeatInterval = type === 'after_expiry'
+        ? (Number.isFinite(rawRepeat) && rawRepeat >= 1 ? Math.min(720, Math.floor(rawRepeat)) : 24)
+        : null;
+      const repeatUntil = VALID_REPEAT_UNTIL.has(r.repeatUntil) ? r.repeatUntil : 'renewed';
+      rules.push({
+        type,
+        value,
+        unit,
+        ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+        repeatInterval,
+        repeatUntil,
+        isEnabled: r.isEnabled !== false
+      });
+    }
+    if (rules.length === 0) continue;
+
+    let id = typeof item.id === 'string' && item.id.trim()
+      ? item.id.trim().slice(0, 64)
+      : `tpl-${crypto.randomUUID()}`;
+    if (id === 'builtin-7310' || seenIds.has(id)) {
+      id = `tpl-${crypto.randomUUID()}`;
+    }
+    seenIds.add(id);
+    out.push({ id, name, rules });
+  }
+  return out;
+}
+
 export {
   CATEGORY_SEPARATOR_REGEX,
   getCookieValue,
   generateRandomSecret,
   parseJsonObject,
   extractTagsFromSubscriptions,
-  sanitizeNotificationHours
+  sanitizeNotificationHours,
+  sanitizeReminderRuleTemplates
 };

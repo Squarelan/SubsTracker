@@ -12,7 +12,7 @@
  */
 import { DEFAULT_CONFIG, getConfig, updateConfig } from '../../data/config.js';
 import { isValidTimezone } from '../../core/time.js';
-import { sanitizeNotificationHours } from '../utils.js';
+import { sanitizeNotificationHours, sanitizeReminderRuleTemplates } from '../utils.js';
 import * as subRepo from '../../data/subscriptions.repo.js';
 import * as remindersRepo from '../../data/reminders.repo.js';
 import { getCategories } from '../../data/categories.js';
@@ -254,6 +254,11 @@ function mergeConfig(current, incoming, includeSecrets) {
 
     if (key === 'NOTIFICATION_HOURS') {
       next.NOTIFICATION_HOURS = sanitizeNotificationHours(value);
+      continue;
+    }
+
+    if (key === 'REMINDER_RULE_TEMPLATES') {
+      next.REMINDER_RULE_TEMPLATES = sanitizeReminderRuleTemplates(value);
       continue;
     }
 

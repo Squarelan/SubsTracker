@@ -710,18 +710,36 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <label class="block text-sm font-semibold text-gray-700">
               <i class="fas fa-bell text-indigo-500 mr-1"></i> 提醒规则
-              <span class="text-xs font-normal text-gray-500 ml-1">（支持多条规则；新订阅默认 7/3/1 天 + 当天）</span>
             </label>
-            <div class="flex items-center space-x-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="reminderTemplateSelect" aria-label="选择提醒规则模版"
+                class="text-xs px-2 py-1.5 border border-gray-300 rounded-md bg-white" style="max-width: 11.5rem;">
+                <option value="builtin-7310">预设：7/3/1/当天</option>
+              </select>
               <button type="button" id="reminderRulesPresetBtn"
-                class="btn-secondary text-xs px-3 py-1.5">
-                <i class="fas fa-magic mr-1.5"></i>应用预设(7/3/1/当天)
+                class="btn-secondary text-xs px-2.5 py-1.5" title="将所选模版应用到当前规则">
+                <i class="fas fa-magic mr-1"></i>应用
+              </button>
+              <button type="button" id="reminderTemplateSaveBtn"
+                class="btn-success text-xs px-2.5 py-1.5" title="将当前规则存为自定义模版">
+                <i class="fas fa-bookmark mr-1"></i>存为模版
+              </button>
+              <button type="button" id="reminderTemplateDeleteBtn"
+                class="hidden btn-danger text-xs px-2 py-1.5" title="删除选中的自定义模版">
+                <i class="fas fa-trash"></i>
               </button>
               <button type="button" id="reminderRulesAddBtn"
-                class="btn-info text-xs px-3 py-1.5">
-                <i class="fas fa-plus mr-1.5"></i>添加规则
+                class="btn-info text-xs px-2.5 py-1.5">
+                <i class="fas fa-plus mr-1"></i>添加规则
               </button>
             </div>
+          </div>
+          <div id="reminderTemplateSaveBar" class="hidden flex flex-wrap items-center gap-2 pb-2.5 mb-2 border-b border-gray-200">
+            <input type="text" id="reminderTemplateNameInput" maxlength="40" autocomplete="off"
+              placeholder="输入模版名称（同名覆盖），如：保号卡连催"
+              class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-gray-300 rounded-md bg-white">
+            <button type="button" id="reminderTemplateConfirmSaveBtn" class="btn-primary text-xs px-3 py-1.5">保存模版</button>
+            <button type="button" id="reminderTemplateCancelSaveBtn" class="btn-secondary text-xs px-2.5 py-1.5">取消</button>
           </div>
           <div id="reminderRulesContainer" class="divide-y divide-gray-200">
             <!-- 规则行由 JS 注入 -->
@@ -1165,6 +1183,8 @@ const lunarBiz = {
         calcPreview.classList.add('hidden');
         calcPreview.textContent = '';
       }
+      const tplSaveBar = document.getElementById('reminderTemplateSaveBar');
+      if (tplSaveBar) tplSaveBar.classList.add('hidden');
     }
 
     function normalizeDateString(value) {
@@ -3982,6 +4002,13 @@ const lunarBiz = {
           if (config && config.TIMEZONE) {
             globalTimezone = config.TIMEZONE;
           }
+          if (config && Array.isArray(config.REMINDER_RULE_TEMPLATES)) {
+            if (window.ReminderRulesEditor && typeof window.ReminderRulesEditor.setTemplates === 'function') {
+              window.ReminderRulesEditor.setTemplates(config.REMINDER_RULE_TEMPLATES);
+            } else {
+              window.__initialReminderTemplates = config.REMINDER_RULE_TEMPLATES;
+            }
+          }
         }
       } catch (e) {
         if (e && e.message === 'AUTH_EXPIRED') return;
@@ -4287,21 +4314,131 @@ const lunarBiz = {
         return collect();
       }
 
+      const BUILTIN_TEMPLATE_ID = 'builtin-7310';
+      let customTemplates = Array.isArray(window.__initialReminderTemplates)
+        ? window.__initialReminderTemplates.slice()
+        : [];
+
+      function stripRuleIds(list) {
+        return (Array.isArray(list) ? list : []).map(r => {
+          const type = r.type || 'before_expiry';
+          return {
+            type,
+            value: type === 'before_expiry' ? Math.max(0, Number(r.value) || 0) : 0,
+            unit: r.unit === 'hours' ? 'hours' : 'days',
+            ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+            repeatInterval: type === 'after_expiry' ? Math.max(1, Number(r.repeatInterval) || 24) : null,
+            repeatUntil: r.repeatUntil || 'renewed',
+            isEnabled: r.isEnabled !== false
+          };
+        });
+      }
+
+      function syncTemplateDeleteVisibility() {
+        const sel = document.getElementById('reminderTemplateSelect');
+        const delBtn = document.getElementById('reminderTemplateDeleteBtn');
+        if (!sel || !delBtn) return;
+        const isCustom = sel.value && sel.value !== BUILTIN_TEMPLATE_ID;
+        delBtn.classList.toggle('hidden', !isCustom);
+      }
+
+      function renderTemplateOptions(selectedId) {
+        const sel = document.getElementById('reminderTemplateSelect');
+        if (!sel) return;
+        const prev = selectedId || sel.value || BUILTIN_TEMPLATE_ID;
+        sel.innerHTML = '';
+        const builtInOpt = document.createElement('option');
+        builtInOpt.value = BUILTIN_TEMPLATE_ID;
+        builtInOpt.textContent = '预设：7/3/1/当天';
+        sel.appendChild(builtInOpt);
+
+        customTemplates.forEach(tpl => {
+          if (!tpl || !tpl.id || !tpl.name) return;
+          const opt = document.createElement('option');
+          opt.value = tpl.id;
+          opt.textContent = tpl.name + ' (' + (Array.isArray(tpl.rules) ? tpl.rules.length : 0) + '条)';
+          sel.appendChild(opt);
+        });
+
+        const exists = Array.from(sel.options).some(o => o.value === prev);
+        sel.value = exists ? prev : BUILTIN_TEMPLATE_ID;
+        syncTemplateDeleteVisibility();
+      }
+
+      function applySelectedTemplate(showNotice) {
+        const sel = document.getElementById('reminderTemplateSelect');
+        const id = sel ? sel.value : BUILTIN_TEMPLATE_ID;
+        if (!id || id === BUILTIN_TEMPLATE_ID) {
+          setRules(defaultPresets());
+          if (showNotice) showToast('已应用内置预设（7/3/1/当天）', 'info');
+          return;
+        }
+        const tpl = customTemplates.find(t => t.id === id);
+        if (!tpl || !Array.isArray(tpl.rules)) return;
+        setRules(tpl.rules.map(r => ({ ...r, id: uuid() })));
+        if (showNotice) showToast('已应用模版「' + tpl.name + '」', 'success');
+      }
+
+      async function persistTemplates(nextTemplates) {
+        const res = await apiFetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ REMINDER_RULE_TEMPLATES: nextTemplates })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || '保存模版失败');
+        }
+        customTemplates = nextTemplates.slice();
+      }
+
+      function closeSaveTemplateBar() {
+        const bar = document.getElementById('reminderTemplateSaveBar');
+        const input = document.getElementById('reminderTemplateNameInput');
+        if (bar) bar.classList.add('hidden');
+        if (input) input.value = '';
+      }
+
+      function setTemplates(list) {
+        customTemplates = Array.isArray(list) ? list.filter(t => t && t.id && t.name && Array.isArray(t.rules)) : [];
+        renderTemplateOptions();
+      }
+
       // 暴露给表单 submit / 编辑 / 克隆逻辑
       window.ReminderRulesEditor = {
         setRules,
         collect,
         getRules,
-        setPresets: () => setRules(defaultPresets()),
-        clear: () => setRules([]),
+        setTemplates,
+        setPresets: () => {
+          const sel = document.getElementById('reminderTemplateSelect');
+          if (sel) sel.value = BUILTIN_TEMPLATE_ID;
+          syncTemplateDeleteVisibility();
+          closeSaveTemplateBar();
+          setRules(defaultPresets());
+        },
+        clear: () => {
+          closeSaveTemplateBar();
+          setRules([]);
+        },
         defaultPresets
       };
       window.__setReminderRules = setRules;
 
       // 按钮事件
       document.addEventListener('DOMContentLoaded', () => {
+        renderTemplateOptions();
+
         const addBtn = document.getElementById('reminderRulesAddBtn');
         const presetBtn = document.getElementById('reminderRulesPresetBtn');
+        const sel = document.getElementById('reminderTemplateSelect');
+        const saveBtn = document.getElementById('reminderTemplateSaveBtn');
+        const delBtn = document.getElementById('reminderTemplateDeleteBtn');
+        const saveBar = document.getElementById('reminderTemplateSaveBar');
+        const nameInput = document.getElementById('reminderTemplateNameInput');
+        const confirmSaveBtn = document.getElementById('reminderTemplateConfirmSaveBtn');
+        const cancelSaveBtn = document.getElementById('reminderTemplateCancelSaveBtn');
+
         if (addBtn) addBtn.addEventListener('click', () => {
           collect();
           rules.push({
@@ -4316,7 +4453,99 @@ const lunarBiz = {
           });
           render();
         });
-        if (presetBtn) presetBtn.addEventListener('click', () => setRules(defaultPresets()));
+        if (presetBtn) presetBtn.addEventListener('click', () => applySelectedTemplate(true));
+        if (sel) sel.addEventListener('change', () => {
+          syncTemplateDeleteVisibility();
+          applySelectedTemplate(true);
+        });
+        if (saveBtn) saveBtn.addEventListener('click', () => {
+          const current = collect();
+          if (current.length === 0) {
+            showToast('请先至少添加一条提醒规则再存为模版', 'warning');
+            return;
+          }
+          if (!saveBar) return;
+          const opening = saveBar.classList.contains('hidden');
+          saveBar.classList.toggle('hidden', !opening);
+          if (opening && nameInput) {
+            const curTpl = sel ? customTemplates.find(t => t.id === sel.value) : null;
+            nameInput.value = curTpl ? curTpl.name : '';
+            nameInput.focus();
+            nameInput.select();
+          }
+        });
+
+        async function handleConfirmSaveTemplate() {
+          const name = nameInput ? nameInput.value.trim() : '';
+          if (!name) {
+            showToast('请输入模版名称', 'warning');
+            if (nameInput) nameInput.focus();
+            return;
+          }
+          const current = stripRuleIds(collect());
+          if (current.length === 0) {
+            showToast('请先至少添加一条提醒规则再存为模版', 'warning');
+            return;
+          }
+          const existingIdx = customTemplates.findIndex(t => t.name === name);
+          if (existingIdx === -1 && customTemplates.length >= 30) {
+            showToast('最多支持保存 30 个自定义模版', 'warning');
+            return;
+          }
+          const next = customTemplates.slice();
+          let targetId;
+          if (existingIdx >= 0) {
+            targetId = next[existingIdx].id;
+            next[existingIdx] = { id: targetId, name, rules: current };
+          } else {
+            targetId = 'tpl-' + uuid();
+            next.push({ id: targetId, name, rules: current });
+          }
+
+          if (confirmSaveBtn) confirmSaveBtn.disabled = true;
+          try {
+            await persistTemplates(next);
+            renderTemplateOptions(targetId);
+            closeSaveTemplateBar();
+            showToast(existingIdx >= 0 ? '已更新模版「' + name + '」' : '已保存模版「' + name + '」', 'success');
+          } catch (err) {
+            showToast(err && err.message ? err.message : '保存模版失败', 'error');
+          } finally {
+            if (confirmSaveBtn) confirmSaveBtn.disabled = false;
+          }
+        }
+
+        if (confirmSaveBtn) confirmSaveBtn.addEventListener('click', handleConfirmSaveTemplate);
+        if (cancelSaveBtn) cancelSaveBtn.addEventListener('click', closeSaveTemplateBar);
+        if (nameInput) nameInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            handleConfirmSaveTemplate();
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeSaveTemplateBar();
+          }
+        });
+
+        if (delBtn) delBtn.addEventListener('click', async () => {
+          const id = sel ? sel.value : '';
+          const tpl = customTemplates.find(t => t.id === id);
+          if (!tpl) return;
+          if (!confirm('确定删除自定义模版「' + tpl.name + '」吗？（不影响已保存订阅的现有规则）')) return;
+          delBtn.disabled = true;
+          try {
+            const next = customTemplates.filter(t => t.id !== id);
+            await persistTemplates(next);
+            renderTemplateOptions(BUILTIN_TEMPLATE_ID);
+            closeSaveTemplateBar();
+            showToast('已删除模版「' + tpl.name + '」', 'success');
+          } catch (err) {
+            showToast(err && err.message ? err.message : '删除模版失败', 'error');
+          } finally {
+            delBtn.disabled = false;
+          }
+        });
       });
     })();
   </script>
