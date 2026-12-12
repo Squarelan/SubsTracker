@@ -5,7 +5,7 @@
  * 接口：MarkdownV2 + 失败时降级纯文本兜底。
  * 关键修复（#81）：订阅名含 `_*` 等特殊字符时不再炸。
  */
-import { escapeMarkdownV2, ok, fail, errorMessage, fetchWithTimeout, redactSecrets } from './channel.js';
+import { escapeMarkdownV2, stripMarkdown, ok, fail, errorMessage, fetchWithTimeout, redactSecrets } from './channel.js';
 
 /**
  * 安全解析 Telegram HTTP 响应（兼容非 JSON 错误页与最小测试桩）。
@@ -39,6 +39,32 @@ function resolveTopicId(config) {
   if (!raw) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
+}
+
+/**
+ * 将正文中的 **加粗** 转为 Telegram MarkdownV2 的 *加粗*，其余特殊字符统一转义。
+ * @param {string} text
+ * @returns {string}
+ */
+function formatContentMarkdownV2(text) {
+  const input = String(text || '');
+  const boldRe = /\*\*([^\n]+?)\*\*/g;
+  let out = '';
+  let last = 0;
+  let match;
+  while ((match = boldRe.exec(input)) !== null) {
+    if (match.index > last) {
+      out += escapeMarkdownV2(input.slice(last, match.index));
+    }
+    out += match[1].trim()
+      ? `*${escapeMarkdownV2(match[1])}*`
+      : escapeMarkdownV2(match[0]);
+    last = match.index + match[0].length;
+  }
+  if (last < input.length) {
+    out += escapeMarkdownV2(input.slice(last));
+  }
+  return out;
 }
 
 /**
@@ -80,10 +106,10 @@ export const telegramChannel = {
     const titleStr = payload.title ? String(payload.title) : '';
     const contentStr = String(payload.content || '');
     const fullText = titleStr ? `${titleStr}\n\n${contentStr}` : contentStr;
-    // 标题与正文分别做 MarkdownV2 转义，保留标题加粗语法 *title*
+    // 标题加粗，正文把 **加粗** 转为 Telegram MarkdownV2 *加粗*，其余字符安全转义
     const escaped = titleStr
-      ? `*${escapeMarkdownV2(titleStr)}*\n\n${escapeMarkdownV2(contentStr)}`
-      : escapeMarkdownV2(contentStr);
+      ? `*${escapeMarkdownV2(titleStr)}*\n\n${formatContentMarkdownV2(contentStr)}`
+      : formatContentMarkdownV2(contentStr);
 
     try {
       const r = await fetchWithTimeout(url, {
@@ -100,7 +126,7 @@ export const telegramChannel = {
         const r2 = await fetchWithTimeout(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildSendBody(config, fullText))
+          body: JSON.stringify(buildSendBody(config, stripMarkdown(fullText)))
         });
         const result2 = await readJsonSafe(r2);
         return r2.ok && result2 && result2.ok

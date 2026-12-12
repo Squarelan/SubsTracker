@@ -735,8 +735,8 @@
             <!-- 规则行由 JS 注入 -->
           </div>
           <p class="mt-2 text-xs text-gray-500 leading-relaxed">
-            <strong class="text-gray-600">触发语义：</strong>
-            「到期前 N 天」在剩余天数落在 <strong>0～N 天</strong>区间内每天最多提醒一次（同一天内不会重复）；「到期前 N 小时」在进入提前 N 小时区间后触发一次；「到期当天」仅在当天触发；「到期后」按间隔重复直到续费或手动确认。
+            <strong class="text-gray-600">触发模式：</strong>
+            「到期前」支持两种模式——<strong>期内每天</strong>（剩 0～N 天内每天最多提醒一次，单条 7 天即可每天催）与<strong>仅该天</strong>（仅剩正好 N 天时发一次，适合 7/3/1/当天组合）；「到期当天」仅当天发；「到期后」按间隔重复直到续费或手动确认。
           </p>
           <!-- 兜底字段：旧调度器路径需要这两个值；当 reminderRules 为空时仍生效 -->
           <input type="hidden" id="reminderUnit" value="day">
@@ -3950,9 +3950,9 @@ const lunarBiz = {
 
       function defaultPresets() {
         return [
-          { id: uuid(), type: 'before_expiry', value: 7, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
-          { id: uuid(), type: 'before_expiry', value: 3, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
-          { id: uuid(), type: 'before_expiry', value: 1, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
+          { id: uuid(), type: 'before_expiry', value: 7, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
+          { id: uuid(), type: 'before_expiry', value: 3, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
+          { id: uuid(), type: 'before_expiry', value: 1, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true },
           { id: uuid(), type: 'on_expiry', value: 0, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true }
         ];
       }
@@ -3966,6 +3966,9 @@ const lunarBiz = {
       function renderRow(rule) {
         const isAfter = rule.type === 'after_expiry';
         const isOn = rule.type === 'on_expiry';
+        const isBefore = rule.type === 'before_expiry';
+        const isHours = rule.unit === 'hours';
+        const modeVal = rule.matchMode === 'exact' ? 'exact' : 'range';
         const wrap = document.createElement('div');
         wrap.className = 'flex flex-wrap items-center gap-2 bg-white rounded border border-gray-200 px-2 py-2';
         wrap.dataset.ruleId = rule.id;
@@ -3982,6 +3985,12 @@ const lunarBiz = {
             <select class="rule-unit px-2 py-1 text-xs border border-gray-300 rounded bg-white ${isOn ? 'opacity-50' : ''}" ${isOn ? 'disabled' : ''}>
               ${UNITS.map(u => `<option value="${u.value}" ${rule.unit === u.value ? 'selected' : ''}>${u.label}</option>`).join('')}
             </select>
+            ${isBefore ? `
+              <select class="rule-match-mode px-2 py-1 text-xs border border-gray-300 rounded bg-white" title="触发模式">
+                <option value="range" ${modeVal === 'range' ? 'selected' : ''}>${isHours ? '期内触发' : '期内每天'}</option>
+                <option value="exact" ${modeVal === 'exact' ? 'selected' : ''}>${isHours ? '仅该小时' : '仅该天'}</option>
+              </select>
+            ` : ''}
           ` : `
             <span class="text-xs text-gray-500">每</span>
             <input type="number" class="rule-repeat-interval w-16 px-2 py-1 text-xs border border-gray-300 rounded" value="${Number(rule.repeatInterval) || 24}" min="1">
@@ -4000,12 +4009,23 @@ const lunarBiz = {
           rule.type = wrap.querySelector('.rule-type').value;
           if (rule.type === 'on_expiry') {
             rule.value = 0;
+            delete rule.matchMode;
           } else if (rule.type === 'after_expiry') {
             rule.value = 0;
+            delete rule.matchMode;
             if (rule.repeatInterval == null) rule.repeatInterval = 24;
+          } else if (!rule.matchMode) {
+            rule.matchMode = 'range';
           }
           render();
         });
+        const unitSel = wrap.querySelector('.rule-unit');
+        if (unitSel && isBefore) {
+          unitSel.addEventListener('change', () => {
+            collect();
+            render();
+          });
+        }
         wrap.querySelector('.rule-delete').addEventListener('click', () => {
           collect();
           rules = rules.filter(r => r.id !== rule.id);
@@ -4026,10 +4046,16 @@ const lunarBiz = {
           rule.type = row.querySelector('.rule-type').value;
           const valEl = row.querySelector('.rule-value');
           const unitEl = row.querySelector('.rule-unit');
+          const modeEl = row.querySelector('.rule-match-mode');
           rule.value = rule.type === 'before_expiry' && valEl
             ? Math.max(0, Number(valEl.value) || 0)
             : 0;
           rule.unit = unitEl ? unitEl.value : 'days';
+          if (rule.type === 'before_expiry') {
+            rule.matchMode = modeEl && modeEl.value === 'exact' ? 'exact' : 'range';
+          } else {
+            delete rule.matchMode;
+          }
           if (rule.type === 'after_expiry') {
             const ri = row.querySelector('.rule-repeat-interval');
             const ru = row.querySelector('.rule-repeat-until');
@@ -4060,15 +4086,19 @@ const lunarBiz = {
 
       // 把规则数据装载进编辑器
       function setRules(input) {
-        rules = (Array.isArray(input) ? input : []).map(r => ({
-          id: r.id || uuid(),
-          type: r.type || 'before_expiry',
-          value: typeof r.value === 'number' ? r.value : 7,
-          unit: r.unit || 'days',
-          repeatInterval: r.repeatInterval == null ? null : Number(r.repeatInterval),
-          repeatUntil: r.repeatUntil || 'renewed',
-          isEnabled: r.isEnabled !== false
-        }));
+        rules = (Array.isArray(input) ? input : []).map(r => {
+          const type = r.type || 'before_expiry';
+          return {
+            id: r.id || uuid(),
+            type,
+            value: typeof r.value === 'number' ? r.value : 7,
+            unit: r.unit || 'days',
+            ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+            repeatInterval: r.repeatInterval == null ? null : Number(r.repeatInterval),
+            repeatUntil: r.repeatUntil || 'renewed',
+            isEnabled: r.isEnabled !== false
+          };
+        });
         render();
       }
 
@@ -4098,6 +4128,7 @@ const lunarBiz = {
             type: 'before_expiry',
             value: 7,
             unit: 'days',
+            matchMode: 'range',
             repeatInterval: null,
             repeatUntil: 'renewed',
             isEnabled: true

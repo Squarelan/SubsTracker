@@ -14,10 +14,14 @@ const TERMINAL = new Set(['completed', 'cancelled', 'exhausted']);
 const fallbackLocks = new WeakMap();
 
 export function ruleFingerprint(rule) {
-  return JSON.stringify([
+  const parts = [
     rule.type, rule.value, rule.unit, rule.repeatInterval || null,
     rule.repeatUntil || 'renewed'
-  ]);
+  ];
+  if (rule.type === 'before_expiry' && rule.matchMode === 'exact') {
+    parts.push('exact');
+  }
+  return JSON.stringify(parts);
 }
 
 /** IDs depend on the subscription, rule, expiry cycle and logical trigger,

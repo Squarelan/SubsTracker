@@ -26,6 +26,7 @@ const KEY_PREFIX = 'reminder_rules:';
  * @property {'before_expiry'|'on_expiry'|'after_expiry'} type
  * @property {number} value
  * @property {'days'|'hours'} unit
+ * @property {'range'|'exact'} [matchMode]       // 仅 before_expiry 用：range=期内每天/期内触发（默认，兼容旧迁移数据），exact=仅第 N 天/小时精确触发
  * @property {number|null} [repeatInterval]
  * @property {'renewed'|'acknowledged'|'never'} [repeatUntil]
  * @property {boolean} isEnabled
@@ -50,9 +51,9 @@ export function makeRuleId() {
 export function defaultPresetRules() {
   const now = new Date().toISOString();
   return [
-    { id: makeRuleId(), type: 'before_expiry', value: 7, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
-    { id: makeRuleId(), type: 'before_expiry', value: 3, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
-    { id: makeRuleId(), type: 'before_expiry', value: 1, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
+    { id: makeRuleId(), type: 'before_expiry', value: 7, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
+    { id: makeRuleId(), type: 'before_expiry', value: 3, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
+    { id: makeRuleId(), type: 'before_expiry', value: 1, unit: 'days', matchMode: 'exact', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now },
     { id: makeRuleId(), type: 'on_expiry', value: 0, unit: 'days', repeatInterval: null, repeatUntil: 'renewed', isEnabled: true, createdAt: now }
   ];
 }
@@ -109,11 +110,16 @@ export function normalizeRule(raw) {
   const repeatUntil = ['renewed', 'acknowledged', 'never'].includes(r.repeatUntil)
     ? r.repeatUntil
     : 'renewed';
+  /** @type {'range'|'exact'|undefined} */
+  const matchMode = type === 'before_expiry'
+    ? (r.matchMode === 'exact' ? 'exact' : 'range')
+    : undefined;
   return {
     id: typeof r.id === 'string' && r.id !== '' ? r.id : makeRuleId(),
     type,
     value,
     unit,
+    ...(matchMode ? { matchMode } : {}),
     repeatInterval,
     repeatUntil,
     isEnabled: r.isEnabled !== false,
@@ -285,10 +291,18 @@ export function formatRulesSummary(rules) {
 
   /** @type {string[]} */
   const parts = [];
-  const beforeDays = Array.from(
+  const beforeDaysRange = Array.from(
     new Set(
       list
-        .filter((r) => r.type === 'before_expiry' && r.unit !== 'hours')
+        .filter((r) => r.type === 'before_expiry' && r.unit !== 'hours' && r.matchMode !== 'exact')
+        .map((r) => r.value)
+        .filter((v) => Number.isFinite(v) && v > 0)
+    )
+  ).sort((a, b) => b - a);
+  const beforeDaysExact = Array.from(
+    new Set(
+      list
+        .filter((r) => r.type === 'before_expiry' && r.unit !== 'hours' && r.matchMode === 'exact')
         .map((r) => r.value)
         .filter((v) => Number.isFinite(v) && v > 0)
     )
@@ -302,8 +316,11 @@ export function formatRulesSummary(rules) {
     )
   ).sort((a, b) => b - a);
 
-  if (beforeDays.length > 0) {
-    parts.push(`提前 ${beforeDays.join('/')} 天`);
+  if (beforeDaysRange.length > 0) {
+    parts.push(`提前 ${beforeDaysRange.join('/')} 天(每天)`);
+  }
+  if (beforeDaysExact.length > 0) {
+    parts.push(`提前 ${beforeDaysExact.join('/')} 天(精确)`);
   }
   if (beforeHours.length > 0) {
     parts.push(`提前 ${beforeHours.join('/')} 小时`);

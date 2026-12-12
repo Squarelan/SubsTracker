@@ -73,6 +73,7 @@ function decideBeforeExpiry(rule, ctx) {
   const { daysDiff, hoursDiff } = ctx;
   // 允许 15 分钟 Cron 调度抖动宽容度（例如零点到期而 Cron 在 00:00:34 触发）
   const CRON_HOUR_GRACE = 0.25;
+  const isExact = rule.matchMode === 'exact';
 
   if (rule.unit === 'hours') {
     // hours 模式：value=0 意味着"到期当小时内"
@@ -83,6 +84,11 @@ function decideBeforeExpiry(rule, ctx) {
     }
     if (rule.value < 0 || hoursDiff < -CRON_HOUR_GRACE) {
       return { fire: false, reason: 'already_expired' };
+    }
+    if (isExact) {
+      return Math.round(hoursDiff) === rule.value
+        ? { fire: true, reason: `hours_diff_eq_${rule.value}` }
+        : { fire: false, reason: `hours_diff=${hoursDiff}_not_match_${rule.value}` };
     }
     if (hoursDiff <= rule.value) {
       return { fire: true, reason: `within_${rule.value}_hours` };
@@ -98,6 +104,11 @@ function decideBeforeExpiry(rule, ctx) {
   }
   if (rule.value < 0 || daysDiff < 0) {
     return { fire: false, reason: 'already_expired' };
+  }
+  if (isExact) {
+    return daysDiff === rule.value
+      ? { fire: true, reason: `days_diff_eq_${rule.value}` }
+      : { fire: false, reason: `days_diff=${daysDiff}_not_match_${rule.value}` };
   }
   // 区间匹配：剩余天数落在 [0, value] 内触发（由调度器按本地自然日去重）
   if (daysDiff <= rule.value) {

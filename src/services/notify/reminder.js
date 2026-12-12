@@ -67,7 +67,11 @@ function formatMatchedReminderRule(rule) {
     return `到期后每 ${rule.repeatInterval || 24} 小时`;
   }
   if (rule.value === 0) return rule.unit === 'hours' ? '到期当小时' : '到期当天';
-  return `提前 ${rule.value} ${rule.unit === 'hours' ? '小时' : '天'}`;
+  const unitLabel = rule.unit === 'hours' ? '小时' : '天';
+  const modeLabel = rule.matchMode === 'exact'
+    ? (rule.unit === 'hours' ? '（仅该小时）' : '（仅该天）')
+    : (rule.unit === 'hours' ? '（期内触发）' : '（期内每天）');
+  return `提前 ${rule.value} ${unitLabel}${modeLabel}`;
 }
 
 function formatNotificationContent(subscriptions, config) {

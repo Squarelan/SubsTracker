@@ -59,6 +59,14 @@ describe('before_expiry / days', () => {
       expect(shouldFire(r, { daysDiff: days, hoursDiff: days * 24 }).fire).toBe(expected);
     });
   });
+
+  it('matchMode=exact：仅在 daysDiff === value 当天命中，中间天数不命中', () => {
+    const r = rule({ type: 'before_expiry', value: 7, unit: 'days', matchMode: 'exact' });
+    expect(shouldFire(r, { daysDiff: 7, hoursDiff: 168 }).fire).toBe(true);
+    expect(shouldFire(r, { daysDiff: 6, hoursDiff: 144 }).fire).toBe(false);
+    expect(shouldFire(r, { daysDiff: 2, hoursDiff: 48 }).fire).toBe(false);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 0 }).fire).toBe(false);
+  });
 });
 
 describe('before_expiry / hours', () => {
@@ -71,6 +79,12 @@ describe('before_expiry / hours', () => {
     const r = rule({ type: 'before_expiry', value: 12, unit: 'hours' });
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 11 }).fire).toBe(true);
     expect(shouldFire(r, { daysDiff: 0, hoursDiff: 13 }).fire).toBe(false);
+  });
+
+  it('matchMode=exact（hours）：仅在 Math.round(hoursDiff) === value 时命中', () => {
+    const r = rule({ type: 'before_expiry', value: 12, unit: 'hours', matchMode: 'exact' });
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 12 }).fire).toBe(true);
+    expect(shouldFire(r, { daysDiff: 0, hoursDiff: 11 }).fire).toBe(false);
   });
 
   it('value=0 hours, 含 15 分钟 Cron 抖动宽容度 → 命中', () => {

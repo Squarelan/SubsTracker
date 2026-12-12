@@ -83,6 +83,46 @@ describe('日级去重与成功后占位', () => {
     expect(expiryDay.sentCount).toBe(1);
   });
 
+  it('默认 7/3/1/当天 预设使用 exact 模式：仅在第 7/3/1/0 天触发，中间天静默', async () => {
+    vi.useFakeTimers();
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        TIMEZONE: 'UTC',
+        NOTIFICATION_HOURS: [],
+        ENABLED_NOTIFIERS: ['webhook'],
+        WEBHOOK_URL: 'https://example.com/h',
+        WEBHOOK_METHOD: 'POST'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'preset-1',
+      name: 'PresetSub',
+      expiryDate: '2026-06-08T00:00:00.000Z',
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'preset-1', remindersRepo.defaultPresetRules());
+
+    vi.stubGlobal('fetch', async () => /** @type {any} */ ({ ok: true, json: async () => ({ ok: true }), text: async () => 'ok' }));
+
+    /** @type {Array<[string, number]>} */
+    const schedule = [
+      ['2026-06-01T08:00:00Z', 1], // 剩 7 天
+      ['2026-06-02T08:00:00Z', 0], // 剩 6 天（静默）
+      ['2026-06-04T08:00:00Z', 0], // 剩 4 天（静默）
+      ['2026-06-05T08:00:00Z', 1], // 剩 3 天
+      ['2026-06-06T08:00:00Z', 0], // 剩 2 天（静默）
+      ['2026-06-07T08:00:00Z', 1], // 剩 1 天
+      ['2026-06-08T08:00:00Z', 1]  // 当天
+    ];
+    for (const [iso, expectedSent] of schedule) {
+      vi.setSystemTime(new Date(iso));
+      const log = await checkExpiringSubscriptions(env);
+      expect(log.sentCount).toBe(expectedSent);
+    }
+  });
+
   it('发送全失败不写成功 dedupe，退避后在下个小时重试持久化任务', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-01T08:00:00Z'));

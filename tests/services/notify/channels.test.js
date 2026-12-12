@@ -86,6 +86,51 @@ describe('telegramChannel', () => {
     expect(body.text).toContain('\\!');
   });
 
+  it('send 将正文 **加粗** 转为 Telegram MarkdownV2 *加粗* 且安全转义内部特殊字符', async () => {
+    const captured = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      captured(url, init);
+      return jsonResponse({ ok: true, result: {} });
+    });
+
+    const r = await telegramChannel.send(
+      {
+        title: '订阅到期/续费提醒',
+        content: '📅 **Talkatone号码保号**\n📅 **Adobe_Pro (v2.0)!**\n类型: 号码 (周期: 1 月)'
+      },
+      { TG_BOT_TOKEN: 'BOT', TG_CHAT_ID: 'CHAT' }
+    );
+    expect(r.success).toBe(true);
+
+    const [, init] = captured.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.parse_mode).toBe('MarkdownV2');
+    expect(body.text).toContain('📅 *Talkatone号码保号*');
+    expect(body.text).toContain('📅 *Adobe\\_Pro \\(v2\\.0\\)\\!*');
+    expect(body.text).not.toContain('\\*\\*');
+  });
+
+  it('MarkdownV2 失败降级纯文本时去除 ** 标记', async () => {
+    const bodies = [];
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      call++;
+      if (call === 1) {
+        return jsonResponse({ ok: false, description: "can't parse entities: invalid" });
+      }
+      return jsonResponse({ ok: true, result: { message_id: 43 } });
+    });
+
+    const r = await telegramChannel.send(
+      { title: '提醒', content: '📅 **Talkatone号码保号**' },
+      { TG_BOT_TOKEN: 'BOT', TG_CHAT_ID: 'CHAT' }
+    );
+    expect(r.success).toBe(true);
+    expect(bodies[1].text).toContain('📅 Talkatone号码保号');
+    expect(bodies[1].text).not.toContain('**');
+  });
+
   it('MarkdownV2 失败时降级纯文本兜底', async () => {
     let call = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {

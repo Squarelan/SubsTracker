@@ -300,7 +300,7 @@ export async function checkExpiringSubscriptions(env) {
         const fingerprint = ruleFingerprint(candidate.rule);
         const trigger = candidate.rule.type === 'after_expiry'
           ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}`
-          : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0)
+          : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0 && candidate.rule.matchMode !== 'exact')
             ? `${fingerprint}:${localYmd}`
             : fingerprint;
         const occurrence = {
