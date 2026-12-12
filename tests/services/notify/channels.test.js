@@ -232,7 +232,7 @@ describe('emailChannel DStatus HTML 模板', () => {
     expect(html).not.toContain('**');
     expect(html).not.toContain('linear-gradient(135deg, #667eea');
     expect(html).toContain('prefers-color-scheme: dark');
-    expect(html).toContain('prefers-color-scheme: light');
+    expect(html).not.toContain('prefers-color-scheme: light');
     expect(html).toContain('bgcolor="#000000"');
     expect(html).toContain('background-color:#0a0a0a');
     expect(html).toContain('[data-ogsc]');

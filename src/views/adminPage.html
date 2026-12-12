@@ -714,6 +714,7 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <select id="reminderTemplateSelect" aria-label="选择提醒规则模版"
                 class="text-xs px-2 py-1.5 border border-gray-300 rounded-md bg-white" style="max-width: 11.5rem;">
+                <option value="">选择模版…</option>
                 <option value="builtin-7310">预设：7/3/1/当天</option>
               </select>
               <button type="button" id="reminderRulesPresetBtn"
@@ -4285,11 +4286,12 @@ const lunarBiz = {
         if (rules.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'text-xs text-gray-500 italic px-2 py-3';
-          empty.textContent = '当前没有提醒规则；订阅到期时不会发出通知。点击"添加规则"或"应用预设"。';
+          empty.textContent = '当前没有提醒规则；订阅到期时不会发出通知。点击"添加规则"或选择模版。';
           container.appendChild(empty);
-          return;
+        } else {
+          rules.forEach(r => container.appendChild(renderRow(r)));
         }
-        rules.forEach(r => container.appendChild(renderRow(r)));
+        syncSelectedTemplateToRules();
       }
 
       // 把规则数据装载进编辑器
@@ -4334,19 +4336,41 @@ const lunarBiz = {
         });
       }
 
+      function rulesSignature(list) {
+        return JSON.stringify(stripRuleIds(list));
+      }
+
+      function syncSelectedTemplateToRules() {
+        const sel = document.getElementById('reminderTemplateSelect');
+        if (!sel) return;
+        const curSig = rulesSignature(rules);
+        if (curSig === rulesSignature(defaultPresets())) {
+          sel.value = BUILTIN_TEMPLATE_ID;
+        } else {
+          const matched = customTemplates.find(t => t && Array.isArray(t.rules) && rulesSignature(t.rules) === curSig);
+          sel.value = matched ? matched.id : '';
+        }
+        syncTemplateDeleteVisibility();
+      }
+
       function syncTemplateDeleteVisibility() {
         const sel = document.getElementById('reminderTemplateSelect');
         const delBtn = document.getElementById('reminderTemplateDeleteBtn');
         if (!sel || !delBtn) return;
-        const isCustom = sel.value && sel.value !== BUILTIN_TEMPLATE_ID;
+        const isCustom = !!sel.value && sel.value !== BUILTIN_TEMPLATE_ID;
         delBtn.classList.toggle('hidden', !isCustom);
       }
 
       function renderTemplateOptions(selectedId) {
         const sel = document.getElementById('reminderTemplateSelect');
         if (!sel) return;
-        const prev = selectedId || sel.value || BUILTIN_TEMPLATE_ID;
+        const prev = selectedId !== undefined ? selectedId : sel.value;
         sel.innerHTML = '';
+        const placeholderOpt = document.createElement('option');
+        placeholderOpt.value = '';
+        placeholderOpt.textContent = '选择模版…';
+        sel.appendChild(placeholderOpt);
+
         const builtInOpt = document.createElement('option');
         builtInOpt.value = BUILTIN_TEMPLATE_ID;
         builtInOpt.textContent = '预设：7/3/1/当天';
@@ -4360,15 +4384,23 @@ const lunarBiz = {
           sel.appendChild(opt);
         });
 
-        const exists = Array.from(sel.options).some(o => o.value === prev);
-        sel.value = exists ? prev : BUILTIN_TEMPLATE_ID;
-        syncTemplateDeleteVisibility();
+        if (selectedId !== undefined) {
+          const exists = Array.from(sel.options).some(o => o.value === prev);
+          sel.value = exists ? prev : '';
+          syncTemplateDeleteVisibility();
+        } else {
+          syncSelectedTemplateToRules();
+        }
       }
 
-      function applySelectedTemplate(showNotice) {
+      function applySelectedTemplate(showNotice, fallbackToBuiltin) {
         const sel = document.getElementById('reminderTemplateSelect');
-        const id = sel ? sel.value : BUILTIN_TEMPLATE_ID;
-        if (!id || id === BUILTIN_TEMPLATE_ID) {
+        let id = sel ? sel.value : '';
+        if (!id) {
+          if (!fallbackToBuiltin) return;
+          id = BUILTIN_TEMPLATE_ID;
+        }
+        if (id === BUILTIN_TEMPLATE_ID) {
           setRules(defaultPresets());
           if (showNotice) showToast('已应用内置预设（7/3/1/当天）', 'info');
           return;
@@ -4453,11 +4485,20 @@ const lunarBiz = {
           });
           render();
         });
-        if (presetBtn) presetBtn.addEventListener('click', () => applySelectedTemplate(true));
+        if (presetBtn) presetBtn.addEventListener('click', () => applySelectedTemplate(true, true));
         if (sel) sel.addEventListener('change', () => {
           syncTemplateDeleteVisibility();
-          applySelectedTemplate(true);
+          if (sel.value) applySelectedTemplate(true, false);
         });
+        const rulesBox = document.getElementById('reminderRulesContainer');
+        if (rulesBox) {
+          const onRuleMutate = () => {
+            collect();
+            syncSelectedTemplateToRules();
+          };
+          rulesBox.addEventListener('change', onRuleMutate);
+          rulesBox.addEventListener('input', onRuleMutate);
+        }
         if (saveBtn) saveBtn.addEventListener('click', () => {
           const current = collect();
           if (current.length === 0) {

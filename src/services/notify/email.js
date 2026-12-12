@@ -123,10 +123,9 @@ function renderContentBlocks(content, dark) {
 
 /**
  * 构造扁平单层 DStatus 风格 HTML 邮件模板（无容器套容器）。
- * - themeMode='system'（默认）：内联采用纯黑暗色基线（兼容剥离 <style> / 忽略 dark 媒体查询的 QQ 邮箱、Gmail、网易邮箱），
- *   同时附带 @media (prefers-color-scheme: light/dark) 与 Outlook [data-ogsc] 规则，支持 Apple Mail/Outlook 亮暗自适应；
- * - themeMode='dark'：始终纯黑内联样式；
- * - themeMode='light'：始终浅色内联样式。
+ * - themeMode='system'（默认）或 'dark'：输出纯黑内联样式 + HTML bgcolor 属性（不注入 prefers-color-scheme: light 覆盖，
+ *   避免 QQ 邮箱 iOS 等强制以浅色 WebView 渲染邮件的客户端把深色卡片反向覆盖成刺眼白底）；
+ * - themeMode='light'：显式输出浅色内联样式。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
@@ -148,10 +147,10 @@ function buildHtml(title, content, timezone, themeMode) {
   const noteColor = dark ? '#8e8e95' : '#64748b';
   const footBg = dark ? '#111113' : '#f8fafc';
   const dotColor = dark ? '#34d399' : '#10b981';
-  const colorScheme = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : 'dark light');
+  const colorScheme = dark ? 'dark' : 'light';
 
   const darkRules = `
-    body, .ds-outer, .ds-outer-cell { background-color: #000000 !important; color: #ededed !important; }
+    html, body, .ds-outer, .ds-outer-cell { background-color: #000000 !important; color: #ededed !important; }
     .ds-card, .ds-head, .ds-body { background-color: #0a0a0a !important; border-color: #262626 !important; }
     .ds-head { border-bottom-color: #1f1f1f !important; }
     .ds-title, .ds-sub-title, .ds-bold { color: #f5f5f5 !important; }
@@ -165,25 +164,8 @@ function buildHtml(title, content, timezone, themeMode) {
     .ds-note { color: #8e8e95 !important; }
     .ds-foot { background-color: #111113 !important; border-top-color: #1f1f1f !important; color: #8e8e95 !important; }`;
 
-  const lightRules = `
-    body, .ds-outer, .ds-outer-cell { background-color: #f8f8f9 !important; color: #1e293b !important; }
-    .ds-card, .ds-head, .ds-body { background-color: #ffffff !important; border-color: #e5e7eb !important; }
-    .ds-card { box-shadow: 0 4px 16px rgba(0,0,0,0.06) !important; }
-    .ds-head { border-bottom-color: #f1f5f9 !important; }
-    .ds-title, .ds-sub-title, .ds-bold { color: #0f172a !important; }
-    .ds-sub-section { border-top-color: #e5e7eb !important; }
-    .ds-row-line { border-bottom-color: #eef2f6 !important; }
-    .ds-kv-key { color: #64748b !important; }
-    .ds-kv-val { color: #0f172a !important; }
-    .ds-status-ok { color: #059669 !important; }
-    .ds-status-warn { color: #d97706 !important; }
-    .ds-status-danger { color: #dc2626 !important; }
-    .ds-note { color: #64748b !important; }
-    .ds-foot { background-color: #f8fafc !important; border-top-color: #f1f5f9 !important; color: #64748b !important; }`;
-
-  const adaptiveThemeCss = mode === 'system'
-    ? `@media (prefers-color-scheme: light) {${lightRules}
-  }
+  const darkProtectionCss = dark
+    ? `html, body { background-color: #000000 !important; color: #ededed !important; }
   @media (prefers-color-scheme: dark) {${darkRules}
   }
   [data-ogsc] .ds-outer, [data-ogsb] .ds-outer { background-color: #000000 !important; }
@@ -197,7 +179,7 @@ function buildHtml(title, content, timezone, themeMode) {
     : '';
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" style="background-color:${outerBg};">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -212,7 +194,7 @@ function buildHtml(title, content, timezone, themeMode) {
     .ds-body { padding: 16px 18px 12px !important; }
     .ds-foot { padding: 12px 18px !important; }
   }
-  ${adaptiveThemeCss}
+  ${darkProtectionCss}
 </style>
 </head>
 <body class="ds-body-wrap" bgcolor="${outerBg}" style="margin:0;padding:0;background-color:${outerBg};color:${bodyColor};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased;">
