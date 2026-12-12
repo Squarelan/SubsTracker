@@ -2,7 +2,7 @@
 /**
  * PUT 订阅时 body.reminderRules 应写入并同步 legacy
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 // @ts-ignore
 import { env } from 'cloudflare:test';
 import app from '../../src/app.js';
@@ -14,14 +14,15 @@ async function clearKv() {
   await Promise.all(list.keys.map((k) => env.SUBSCRIPTIONS_KV.delete(k.name)));
 }
 
-async function loginCookie() {
+async function loginCookie(extraConfig = {}) {
   await env.SUBSCRIPTIONS_KV.put(
     'config',
     JSON.stringify({
       ADMIN_USERNAME: 'admin',
       ADMIN_PASSWORD: 'password',
       JWT_SECRET: 'k',
-      TIMEZONE: 'UTC'
+      TIMEZONE: 'UTC',
+      ...extraConfig
     })
   );
   const res = await app.request(
@@ -124,17 +125,11 @@ describe('PUT /api/subscriptions/:id + reminderRules', () => {
   });
 
   it('POST /api/subscriptions/:id/test-notify 复用统一通知模板（含状态 emoji、TG 加粗与提醒策略）', async () => {
-    const cookie = await loginCookie();
-    const current = JSON.parse((await env.SUBSCRIPTIONS_KV.get('config')) || '{}');
-    await env.SUBSCRIPTIONS_KV.put(
-      'config',
-      JSON.stringify({
-        ...current,
-        ENABLED_NOTIFIERS: ['telegram'],
-        TG_BOT_TOKEN: 'BOT',
-        TG_CHAT_ID: 'CHAT'
-      })
-    );
+    const cookie = await loginCookie({
+      ENABLED_NOTIFIERS: ['telegram'],
+      TG_BOT_TOKEN: 'BOT',
+      TG_CHAT_ID: 'CHAT'
+    });
     await subRepo.save(env, {
       id: 'sub-test-notify',
       name: 'Talkatone号码保号',
