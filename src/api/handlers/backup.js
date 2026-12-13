@@ -257,6 +257,11 @@ function mergeConfig(current, incoming, includeSecrets) {
       continue;
     }
 
+    if (key === 'NOTIFY_EVERY_ALLOWED_HOUR') {
+      next.NOTIFY_EVERY_ALLOWED_HOUR = value === true;
+      continue;
+    }
+
     if (key === 'REMINDER_RULE_TEMPLATES') {
       next.REMINDER_RULE_TEMPLATES = sanitizeReminderRuleTemplates(value);
       continue;

@@ -21,6 +21,9 @@ export function ruleFingerprint(rule) {
   if (rule.type === 'before_expiry' && rule.matchMode === 'exact') {
     parts.push('exact');
   }
+  if (rule.repeatInWindow === 'once' || rule.repeatInWindow === 'every_hour') {
+    parts.push('rw:' + rule.repeatInWindow);
+  }
   return JSON.stringify(parts);
 }
 

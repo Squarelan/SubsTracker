@@ -132,11 +132,16 @@ function sanitizeReminderRuleTemplates(input) {
         ? (Number.isFinite(rawRepeat) && rawRepeat >= 1 ? Math.min(720, Math.floor(rawRepeat)) : 24)
         : null;
       const repeatUntil = VALID_REPEAT_UNTIL.has(r.repeatUntil) ? r.repeatUntil : 'renewed';
+      const supportsWindowRepeat = type === 'on_expiry' || (type === 'before_expiry' && unit !== 'hours');
+      const repeatInWindow = supportsWindowRepeat && (r.repeatInWindow === 'once' || r.repeatInWindow === 'every_hour')
+        ? r.repeatInWindow
+        : undefined;
       rules.push({
         type,
         value,
         unit,
         ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+        ...(repeatInWindow ? { repeatInWindow } : {}),
         repeatInterval,
         repeatUntil,
         isEnabled: r.isEnabled !== false

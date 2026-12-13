@@ -183,6 +183,9 @@ async function handleUpdateConfig(request, env) {
       } else if (!Array.isArray(next.NOTIFICATION_HOURS)) {
         next.NOTIFICATION_HOURS = [];
       }
+      next.NOTIFY_EVERY_ALLOWED_HOUR = newConfig.NOTIFY_EVERY_ALLOWED_HOUR !== undefined
+        ? newConfig.NOTIFY_EVERY_ALLOWED_HOUR === true
+        : config.NOTIFY_EVERY_ALLOWED_HOUR === true;
       if (newConfig.REMINDER_RULE_TEMPLATES !== undefined) {
         next.REMINDER_RULE_TEMPLATES = sanitizeReminderRuleTemplates(newConfig.REMINDER_RULE_TEMPLATES);
       } else if (!Array.isArray(next.REMINDER_RULE_TEMPLATES)) {

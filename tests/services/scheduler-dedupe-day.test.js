@@ -236,4 +236,146 @@ describe('日级去重与成功后占位', () => {
     // shouldFire 因 lastFire 拒绝 → matched 可为 0
     expect(second.sentCount).toBe(0);
   });
+
+  it('全局 NOTIFY_EVERY_ALLOWED_HOUR=true 时 10/16/20 点各推一次；单条 once 可覆盖为仅发 1 次', async () => {
+    vi.useFakeTimers();
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        TIMEZONE: 'Asia/Shanghai',
+        NOTIFICATION_HOURS: ['10', '16', '20'],
+        NOTIFY_EVERY_ALLOWED_HOUR: true,
+        ENABLED_NOTIFIERS: ['webhook'],
+        WEBHOOK_URL: 'https://example.com/h',
+        WEBHOOK_METHOD: 'POST'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'sub-inherit',
+      name: '跟随全局订阅',
+      expiryDate: '2026-06-13T16:00:00.000Z', // 北京时间 2026-06-14 00:00
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-inherit', [
+      remindersRepo.normalizeRule({ id: 'r-inherit', type: 'on_expiry', value: 0, unit: 'days', isEnabled: true })
+    ]);
+    await subRepo.save(env, {
+      id: 'sub-once',
+      name: '仅发一次订阅',
+      expiryDate: '2026-06-13T16:00:00.000Z',
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-once', [
+      remindersRepo.normalizeRule({ id: 'r-once', type: 'on_expiry', value: 0, unit: 'days', repeatInWindow: 'once', isEnabled: true })
+    ]);
+
+    /** @type {string[]} */
+    const sentBodies = [];
+    vi.stubGlobal('fetch', async (_url, init) => {
+      sentBodies.push(String(init?.body || ''));
+      return /** @type {any} */ ({ ok: true, json: async () => ({ ok: true }), text: async () => 'ok' });
+    });
+
+    // 北京 10:00 (02:00Z)：两条都发
+    vi.setSystemTime(new Date('2026-06-14T02:00:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(1);
+    expect(sentBodies[0]).toContain('跟随全局订阅');
+    expect(sentBodies[0]).toContain('仅发一次订阅');
+
+    // 北京 10:20 (同小时内重复跑)：去重不发
+    vi.setSystemTime(new Date('2026-06-14T02:20:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(0);
+
+    // 北京 16:00 (08:00Z)：只有「跟随全局订阅」再发，「仅发一次订阅」被去重
+    vi.setSystemTime(new Date('2026-06-14T08:00:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(1);
+    expect(sentBodies[1]).toContain('跟随全局订阅');
+    expect(sentBodies[1]).not.toContain('仅发一次订阅');
+
+    // 北京 20:00 (12:00Z)：「跟随全局订阅」第三次发
+    vi.setSystemTime(new Date('2026-06-14T12:00:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(1);
+    expect(sentBodies[2]).toContain('跟随全局订阅');
+  });
+
+  it('全局关闭时，单条规则设为 every_hour 仍按 10/16/20 各推一次', async () => {
+    vi.useFakeTimers();
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        TIMEZONE: 'Asia/Shanghai',
+        NOTIFICATION_HOURS: ['10', '16', '20'],
+        NOTIFY_EVERY_ALLOWED_HOUR: false,
+        ENABLED_NOTIFIERS: ['webhook'],
+        WEBHOOK_URL: 'https://example.com/h',
+        WEBHOOK_METHOD: 'POST'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'sub-every',
+      name: '强提醒订阅',
+      expiryDate: '2026-06-14T16:00:00.000Z', // 北京时间 2026-06-15 00:00
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-every', [
+      remindersRepo.normalizeRule({
+        id: 'r-every',
+        type: 'before_expiry',
+        value: 7,
+        unit: 'days',
+        matchMode: 'range',
+        repeatInWindow: 'every_hour',
+        isEnabled: true
+      })
+    ]);
+
+    vi.stubGlobal('fetch', async () => /** @type {any} */ ({ ok: true, json: async () => ({ ok: true }), text: async () => 'ok' }));
+
+    for (const utcIso of ['2026-06-14T02:00:00Z', '2026-06-14T08:00:00Z', '2026-06-14T12:00:00Z']) {
+      vi.setSystemTime(new Date(utcIso));
+      expect((await checkExpiringSubscriptions(env)).sentCount).toBe(1);
+    }
+  });
+
+  it('未限制允许小时（留空）时，即使开启各时段重复也防刷屏仅每天发 1 次', async () => {
+    vi.useFakeTimers();
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        TIMEZONE: 'Asia/Shanghai',
+        NOTIFICATION_HOURS: [],
+        NOTIFY_EVERY_ALLOWED_HOUR: true,
+        ENABLED_NOTIFIERS: ['webhook'],
+        WEBHOOK_URL: 'https://example.com/h',
+        WEBHOOK_METHOD: 'POST'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'sub-guard',
+      name: '防刷屏订阅',
+      expiryDate: '2026-06-14T16:00:00.000Z',
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-guard', [
+      remindersRepo.normalizeRule({
+        id: 'r-guard',
+        type: 'before_expiry',
+        value: 7,
+        unit: 'days',
+        repeatInWindow: 'every_hour',
+        isEnabled: true
+      })
+    ]);
+
+    vi.stubGlobal('fetch', async () => /** @type {any} */ ({ ok: true, json: async () => ({ ok: true }), text: async () => 'ok' }));
+
+    vi.setSystemTime(new Date('2026-06-14T02:00:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(1);
+    vi.setSystemTime(new Date('2026-06-14T08:00:00Z'));
+    expect((await checkExpiringSubscriptions(env)).sentCount).toBe(0);
+  });
 });

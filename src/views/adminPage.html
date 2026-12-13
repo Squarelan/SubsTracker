@@ -747,7 +747,7 @@
           </div>
           <p class="mt-2 text-xs text-gray-500 leading-relaxed">
             <strong class="text-gray-600">触发模式：</strong>
-            「到期前」支持两种模式——<strong>期内每天</strong>（剩 0～N 天内每天最多提醒一次，单条 7 天即可每天催）与<strong>仅该天</strong>（仅剩正好 N 天时发一次，适合 7/3/1/当天组合）；「到期当天」仅当天发；「到期后」按间隔重复直到续费或手动确认。
+            「到期前」支持<strong>期内每天</strong>（剩 0～N 天内每天提醒）与<strong>仅该天</strong>（仅剩正好 N 天发）；日级规则可单独选<strong>跟随全局 / 每天1次 / 各时段都发</strong>（配合系统配置里的多个允许小时，如 10/16/20 点各推一次）。
           </p>
           <!-- 兜底字段：旧调度器路径需要这两个值；当 reminderRules 为空时仍生效 -->
           <input type="hidden" id="reminderUnit" value="day">
@@ -4178,6 +4178,10 @@ const lunarBiz = {
         const isBefore = rule.type === 'before_expiry';
         const isHours = rule.unit === 'hours';
         const modeVal = rule.matchMode === 'exact' ? 'exact' : 'range';
+        const supportsWindowRepeat = isOn || (isBefore && !isHours);
+        const repeatWindowVal = rule.repeatInWindow === 'every_hour'
+          ? 'every_hour'
+          : (rule.repeatInWindow === 'once' ? 'once' : 'inherit');
         const wrap = document.createElement('div');
         wrap.className = 'flex flex-wrap items-center gap-2 py-2.5';
         wrap.dataset.ruleId = rule.id;
@@ -4198,6 +4202,13 @@ const lunarBiz = {
               <select class="rule-match-mode px-2 py-1 text-xs border border-gray-300 rounded bg-white" title="触发模式">
                 <option value="range" ${modeVal === 'range' ? 'selected' : ''}>${isHours ? '期内触发' : '期内每天'}</option>
                 <option value="exact" ${modeVal === 'exact' ? 'selected' : ''}>${isHours ? '仅该小时' : '仅该天'}</option>
+              </select>
+            ` : ''}
+            ${supportsWindowRepeat ? `
+              <select class="rule-repeat-window px-2 py-1 text-xs border border-gray-300 rounded bg-white" title="当天多时段发送策略">
+                <option value="inherit" ${repeatWindowVal === 'inherit' ? 'selected' : ''}>跟随全局</option>
+                <option value="once" ${repeatWindowVal === 'once' ? 'selected' : ''}>每天1次</option>
+                <option value="every_hour" ${repeatWindowVal === 'every_hour' ? 'selected' : ''}>各时段都发</option>
               </select>
             ` : ''}
           ` : `
@@ -4256,6 +4267,7 @@ const lunarBiz = {
           const valEl = row.querySelector('.rule-value');
           const unitEl = row.querySelector('.rule-unit');
           const modeEl = row.querySelector('.rule-match-mode');
+          const repeatWinEl = row.querySelector('.rule-repeat-window');
           rule.value = rule.type === 'before_expiry' && valEl
             ? Math.max(0, Number(valEl.value) || 0)
             : 0;
@@ -4264,6 +4276,12 @@ const lunarBiz = {
             rule.matchMode = modeEl && modeEl.value === 'exact' ? 'exact' : 'range';
           } else {
             delete rule.matchMode;
+          }
+          const supportsWindowRepeat = rule.type === 'on_expiry' || (rule.type === 'before_expiry' && rule.unit !== 'hours');
+          if (supportsWindowRepeat && repeatWinEl && (repeatWinEl.value === 'once' || repeatWinEl.value === 'every_hour')) {
+            rule.repeatInWindow = repeatWinEl.value;
+          } else {
+            delete rule.repeatInWindow;
           }
           if (rule.type === 'after_expiry') {
             const ri = row.querySelector('.rule-repeat-interval');
@@ -4298,12 +4316,18 @@ const lunarBiz = {
       function setRules(input) {
         rules = (Array.isArray(input) ? input : []).map(r => {
           const type = r.type || 'before_expiry';
+          const unit = r.unit || 'days';
+          const supportsWindowRepeat = type === 'on_expiry' || (type === 'before_expiry' && unit !== 'hours');
+          const repeatInWindow = supportsWindowRepeat && (r.repeatInWindow === 'once' || r.repeatInWindow === 'every_hour')
+            ? r.repeatInWindow
+            : undefined;
           return {
             id: r.id || uuid(),
             type,
             value: typeof r.value === 'number' ? r.value : 7,
-            unit: r.unit || 'days',
+            unit,
             ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+            ...(repeatInWindow ? { repeatInWindow } : {}),
             repeatInterval: r.repeatInterval == null ? null : Number(r.repeatInterval),
             repeatUntil: r.repeatUntil || 'renewed',
             isEnabled: r.isEnabled !== false
@@ -4324,11 +4348,17 @@ const lunarBiz = {
       function stripRuleIds(list) {
         return (Array.isArray(list) ? list : []).map(r => {
           const type = r.type || 'before_expiry';
+          const unit = r.unit === 'hours' ? 'hours' : 'days';
+          const supportsWindowRepeat = type === 'on_expiry' || (type === 'before_expiry' && unit !== 'hours');
+          const repeatInWindow = supportsWindowRepeat && (r.repeatInWindow === 'once' || r.repeatInWindow === 'every_hour')
+            ? r.repeatInWindow
+            : undefined;
           return {
             type,
             value: type === 'before_expiry' ? Math.max(0, Number(r.value) || 0) : 0,
-            unit: r.unit === 'hours' ? 'hours' : 'days',
+            unit,
             ...(type === 'before_expiry' ? { matchMode: r.matchMode === 'exact' ? 'exact' : 'range' } : {}),
+            ...(repeatInWindow ? { repeatInWindow } : {}),
             repeatInterval: type === 'after_expiry' ? Math.max(1, Number(r.repeatInterval) || 24) : null,
             repeatUntil: r.repeatUntil || 'renewed',
             isEnabled: r.isEnabled !== false

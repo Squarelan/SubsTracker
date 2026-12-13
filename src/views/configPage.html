@@ -236,10 +236,19 @@
             </div>
           </div>
           <div id="tzWindowPreview" class="mb-4 pl-3 py-1 border-l-2 border-indigo-500 text-xs leading-relaxed"></div>
-          <label class="inline-flex items-center cursor-pointer select-none">
-            <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
-            <span class="ml-2 text-sm text-gray-700">在通知消息中附带农历日期</span>
-          </label>
+          <div class="flex flex-col gap-2.5">
+            <label class="inline-flex items-start cursor-pointer select-none">
+              <input type="checkbox" id="notifyEveryAllowedHour" class="form-checkbox h-4 w-4 mt-0.5 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+              <span class="ml-2 text-sm text-gray-700">
+                在每个允许时段重复提醒（全局默认）
+                <span class="block text-xs text-gray-500 mt-0.5">开启后，日级规则命中当天将在你填写的每个整点（如 10、16、20 点）各推一次；单条订阅规则可单独覆盖。留空或 <code>*</code> 时仍限每天一次防刷屏。</span>
+              </span>
+            </label>
+            <label class="inline-flex items-center cursor-pointer select-none">
+              <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
+              <span class="ml-2 text-sm text-gray-700">在通知消息中附带农历日期</span>
+            </label>
+          </div>
         </div>
 
         <div class="border-b border-gray-200 pb-6">
@@ -931,6 +940,11 @@
           notificationHoursInput.value = hours.join(', ');
         }
 
+        const repeatEveryHourCheckbox = document.getElementById('notifyEveryAllowedHour');
+        if (repeatEveryHourCheckbox) {
+          repeatEveryHourCheckbox.checked = config.NOTIFY_EVERY_ALLOWED_HOUR === true;
+        }
+
         // 加载农历显示设置
         document.getElementById('showLunarGlobal').checked = config.SHOW_LUNAR === true;
 
@@ -1147,6 +1161,7 @@
         WPUSH_TOPIC_CODE: (document.getElementById('wpushTopicCode') && document.getElementById('wpushTopicCode').value.trim()) || '',
         ENABLED_NOTIFIERS: enabledNotifiers,
         TIMEZONE: document.getElementById('timezone').value.trim(),
+        NOTIFY_EVERY_ALLOWED_HOUR: !!(document.getElementById('notifyEveryAllowedHour') && document.getElementById('notifyEveryAllowedHour').checked),
 
         // 标记“清空哪些密钥字段”
         CLEAR_SECRET_FIELDS: Array.from(CLEAR_SECRET_FIELDS),
@@ -1664,8 +1679,18 @@
           ? '<div class="text-xs text-red-600 mt-1">提示：无效输入 <code>' + escapeHtml(invalid.join('、')) + '</code> 将在保存时被忽略。</div>'
           : '';
 
+        const repeatEl = document.getElementById('notifyEveryAllowedHour');
+        const repeatModeOn = !!(repeatEl && repeatEl.checked);
+        const repeatNoteHtml = !allowAll
+          ? (repeatModeOn
+              ? '<div class="text-xs text-indigo-600 mt-1">已开启全局按时段重复：命中日级规则当天将在 <b>' + safeHoursText + '</b> 点各推一次（单条规则可单独覆盖）。</div>'
+              : '<div class="text-xs text-gray-500 mt-1">当前全局模式：日级规则命中当天仅在首个允许整点推一次（可在下方开启各时段重复，或在单条订阅规则里单独开启）。</div>')
+          : (repeatModeOn
+              ? '<div class="text-xs text-yellow-700 mt-1">提示：已勾选各时段重复，但「允许发送的小时」为留空或 *，为防 24 小时刷屏将按每天一次发送；请填具体小时（如 10, 16, 20）。</div>'
+              : '');
+
         preview.innerHTML =
-          '<div class="text-gray-800">' + statusHtml + invalidHtml + '</div>'
+          '<div class="text-gray-800">' + statusHtml + repeatNoteHtml + invalidHtml + '</div>'
           + '<div class="text-xs text-gray-500 mt-2">时区代码：' + escapeHtml(tz) + ' · 预览仅反映输入框内容，保存后调度器才用服务器上的值。</div>';
       }
 
@@ -1674,6 +1699,8 @@
       tzSelect.addEventListener('change', update);
       hoursInput.addEventListener('input', update);
       hoursInput.addEventListener('change', update);
+      const repeatHourToggle = document.getElementById('notifyEveryAllowedHour');
+      if (repeatHourToggle) repeatHourToggle.addEventListener('change', update);
       setInterval(update, 30000);
     })();
 

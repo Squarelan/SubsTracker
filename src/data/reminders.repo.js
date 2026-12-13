@@ -27,6 +27,7 @@ const KEY_PREFIX = 'reminder_rules:';
  * @property {number} value
  * @property {'days'|'hours'} unit
  * @property {'range'|'exact'} [matchMode]       // 仅 before_expiry 用：range=期内每天/期内触发（默认，兼容旧迁移数据），exact=仅第 N 天/小时精确触发
+ * @property {'once'|'every_hour'} [repeatInWindow] // 仅日级规则(on_expiry / before_expiry+days)用：缺省=跟随全局，once=每天1次，every_hour=每个允许时段都发
  * @property {number|null} [repeatInterval]
  * @property {'renewed'|'acknowledged'|'never'} [repeatUntil]
  * @property {boolean} isEnabled
@@ -114,12 +115,18 @@ export function normalizeRule(raw) {
   const matchMode = type === 'before_expiry'
     ? (r.matchMode === 'exact' ? 'exact' : 'range')
     : undefined;
+  const supportsWindowRepeat = type === 'on_expiry' || (type === 'before_expiry' && unit !== 'hours');
+  /** @type {'once'|'every_hour'|undefined} */
+  const repeatInWindow = supportsWindowRepeat && (r.repeatInWindow === 'once' || r.repeatInWindow === 'every_hour')
+    ? r.repeatInWindow
+    : undefined;
   return {
     id: typeof r.id === 'string' && r.id !== '' ? r.id : makeRuleId(),
     type,
     value,
     unit,
     ...(matchMode ? { matchMode } : {}),
+    ...(repeatInWindow ? { repeatInWindow } : {}),
     repeatInterval,
     repeatUntil,
     isEnabled: r.isEnabled !== false,
@@ -332,6 +339,9 @@ export function formatRulesSummary(rules) {
   if (after) {
     const interval = after.repeatInterval && after.repeatInterval > 0 ? after.repeatInterval : 24;
     parts.push(`到期后每 ${interval} 小时`);
+  }
+  if (list.some((r) => r.repeatInWindow === 'every_hour')) {
+    parts.push('各时段重复');
   }
 
   return parts.length > 0 ? parts.join(' · ') : '未设置提醒';

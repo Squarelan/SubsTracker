@@ -117,11 +117,11 @@ export async function checkExpiringSubscriptions(env) {
             return /^\d+$/.test(h) ? h.padStart(2, '0') : up;
           })
       : [];
-    const inWindow =
-      normalizedHours.length === 0 ||
-      normalizedHours.includes('*') ||
-      normalizedHours.includes('ALL') ||
-      normalizedHours.includes(now.hourString);
+    const hasExplicitHours =
+      normalizedHours.length > 0 &&
+      !normalizedHours.includes('*') &&
+      !normalizedHours.includes('ALL');
+    const inWindow = !hasExplicitHours || normalizedHours.includes(now.hourString);
 
     // 直接从 repo 读取纯订阅数据，避免多做一轮 N 次规则读取以及把派生字段写回 sub:{id}
     const subscriptions = await subRepo.listAll(env);
@@ -294,15 +294,26 @@ export async function checkExpiringSubscriptions(env) {
         }
       }
 
+      const shouldRepeatInWindow = (rule) => {
+        if (!hasExplicitHours || !rule) return false;
+        if (rule.type === 'after_expiry') return false;
+        if (rule.type === 'before_expiry' && rule.unit === 'hours') return false;
+        if (rule.repeatInWindow === 'every_hour') return true;
+        if (rule.repeatInWindow === 'once') return false;
+        return config.NOTIFY_EVERY_ALLOWED_HOUR === true;
+      };
       const nowParts = { ...now.parts, hourString: now.hourString };
       const localYmd = `${nowParts.year}${String(nowParts.month).padStart(2, '0')}${String(nowParts.day).padStart(2, '0')}`;
       const checked = await Promise.all(candidates.map(async (candidate) => {
         const fingerprint = ruleFingerprint(candidate.rule);
+        const repeatEveryWindowHour = shouldRepeatInWindow(candidate.rule);
         const trigger = candidate.rule.type === 'after_expiry'
           ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}`
-          : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0 && candidate.rule.matchMode !== 'exact')
-            ? `${fingerprint}:${localYmd}`
-            : fingerprint;
+          : repeatEveryWindowHour
+            ? `${fingerprint}:${localYmd}:${now.hourString}`
+            : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0 && candidate.rule.matchMode !== 'exact')
+              ? `${fingerprint}:${localYmd}`
+              : fingerprint;
         const occurrence = {
           subId: candidate.sub.id,
           subName: candidate.sub.name,
