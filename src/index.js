@@ -39,6 +39,6 @@ export default {
       'UTC:',
       new Date().toISOString()
     );
-    await checkExpiringSubscriptions(env);
+    await checkExpiringSubscriptions(env, { isMinuteTick: event?.cron === '* * * * *' });
   }
 };

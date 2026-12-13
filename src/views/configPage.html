@@ -93,6 +93,55 @@
       padding: 1.25rem 1.35rem;
       margin-top: 1.5rem;
     }
+    .ds-time-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      min-height: 28px;
+      align-items: center;
+    }
+    .ds-time-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px 4px 10px;
+      border-radius: 9999px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      font-weight: 600;
+      background-color: var(--accent-light-color);
+      border: 1px solid color-mix(in srgb, var(--accent-color) 32%, transparent);
+      color: var(--accent-color);
+    }
+    .ds-time-chip-rm {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border: 0;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+      color: inherit;
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ds-time-chip-rm:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .ds-time-empty {
+      font-size: 12px;
+      color: var(--tertiary-text-color);
+    }
+    html.dark input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
     .ds-backup-split {
       display: grid;
       grid-template-columns: 1fr;
@@ -226,13 +275,23 @@
               <p class="mt-1 text-xs text-gray-500">通知时段、剩余天数与日期展示均按此时区计算。</p>
             </div>
             <div>
-              <label for="notificationHours" class="block text-sm font-medium text-gray-700 mb-1">
-                允许发送的小时
+              <label for="notificationTimePicker" class="block text-sm font-medium text-gray-700 mb-1">
+                允许发送的时间
                 <span id="tzLabelInline" class="text-indigo-600 font-medium text-xs">（按左侧时区）</span>
               </label>
-              <input type="text" id="notificationHours" placeholder="例如：10, 16, 20；留空或 * = 每小时"
-                class="w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm">
-              <p class="mt-1 text-xs text-gray-500">0–23 整点逗号分隔；留空或 <code>*</code> 表示每小时均可发送。</p>
+              <div class="flex items-center gap-2">
+                <input type="time" id="notificationTimePicker" value="09:00" step="60"
+                  class="flex-1 min-w-0 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+                <button type="button" id="addNotificationTimeBtn" class="btn-info px-3 py-2 text-xs whitespace-nowrap">
+                  <i class="fas fa-plus mr-1"></i>添加
+                </button>
+                <button type="button" id="clearNotificationTimesBtn" class="btn-secondary px-2.5 py-2 text-xs whitespace-nowrap" title="清空所有时间点，改为不限时段（每小时整点）">
+                  不限
+                </button>
+              </div>
+              <input type="hidden" id="notificationHours" value="">
+              <div id="notificationTimeChips" class="ds-time-chips"></div>
+              <p class="mt-1 text-xs text-gray-500">精确到分钟（如 <code>10:00</code>、<code>16:30</code>、<code>21:01</code>）；留空表示不限时段（每小时整点可发）。</p>
             </div>
           </div>
           <div id="tzWindowPreview" class="mb-4 pl-3 py-1 border-l-2 border-indigo-500 text-xs leading-relaxed"></div>
@@ -241,7 +300,7 @@
               <input type="checkbox" id="notifyEveryAllowedHour" class="form-checkbox h-4 w-4 mt-0.5 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
               <span class="ml-2 text-sm text-gray-700">
                 在每个允许时段重复提醒（全局默认）
-                <span class="block text-xs text-gray-500 mt-0.5">开启后，日级规则命中当天将在你填写的每个整点（如 10、16、20 点）各推一次；单条订阅规则可单独覆盖。留空或 <code>*</code> 时仍限每天一次防刷屏。</span>
+                <span class="block text-xs text-gray-500 mt-0.5">开启后，日级规则命中当天将在你添加的每个时间点（如 10:00、16:30、21:01）各推一次；单条订阅规则可单独覆盖。未添加时间点时仍限每天一次防刷屏。</span>
               </span>
             </label>
             <label class="inline-flex items-center cursor-pointer select-none">
@@ -935,9 +994,11 @@
         document.getElementById('paymentHistoryLimit').value = Number(config.PAYMENT_HISTORY_LIMIT) || 100;
         const notificationHoursInput = document.getElementById('notificationHours');
         if (notificationHoursInput) {
-          // 将通知小时数组格式化为逗号分隔的字符串，便于管理员查看与编辑
           const hours = Array.isArray(config.NOTIFICATION_HOURS) ? config.NOTIFICATION_HOURS : [];
           notificationHoursInput.value = hours.join(', ');
+          if (typeof window.__syncNotificationTimeChips === 'function') {
+            window.__syncNotificationTimeChips(hours);
+          }
         }
 
         const repeatEveryHourCheckbox = document.getElementById('notifyEveryAllowedHour');
@@ -1635,44 +1696,130 @@
         const valid = [];
         const invalid = [];
         const seen = new Set();
-        String(text).split(/[,，\s]+/).map(s => s.trim()).filter(Boolean).forEach(s => {
+        String(text).split(/[,，\s]+/).map(s => s.trim().replace(/：/g, ':')).filter(Boolean).forEach(s => {
           if (s === '*' || s.toUpperCase() === 'ALL') {
             if (!seen.has('*')) { seen.add('*'); valid.push('*'); }
             return;
           }
+          const hm = s.match(/^(\d{1,2}):(\d{1,2})$/);
+          if (hm) {
+            const hh = String(Math.max(0, Math.min(23, Math.floor(Number(hm[1]))))).padStart(2, '0');
+            const mm = String(Math.max(0, Math.min(59, Math.floor(Number(hm[2]))))).padStart(2, '0');
+            const formatted = hh + ':' + mm;
+            if (!seen.has(formatted)) { seen.add(formatted); valid.push(formatted); }
+            return;
+          }
           if (/^\d+$/.test(s)) {
             const n = Math.max(0, Math.min(23, Math.floor(Number(s))));
-            const formatted = String(n).padStart(2, '0');
+            const formatted = String(n).padStart(2, '0') + ':00';
             if (!seen.has(formatted)) { seen.add(formatted); valid.push(formatted); }
             return;
           }
           invalid.push(s);
         });
+        valid.sort((a, b) => (a === '*' ? -1 : b === '*' ? 1 : a.localeCompare(b)));
         return { valid, invalid };
       }
+
+      const timePicker = document.getElementById('notificationTimePicker');
+      const addTimeBtn = document.getElementById('addNotificationTimeBtn');
+      const clearTimesBtn = document.getElementById('clearNotificationTimesBtn');
+      const chipsBox = document.getElementById('notificationTimeChips');
+      let selectedTimes = [];
+
+      function renderTimeChips() {
+        if (!chipsBox) return;
+        chipsBox.innerHTML = '';
+        if (selectedTimes.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'ds-time-empty';
+          empty.textContent = '当前未限定具体时间（每小时整点均可发送）';
+          chipsBox.appendChild(empty);
+          return;
+        }
+        selectedTimes.forEach(t => {
+          const chip = document.createElement('span');
+          chip.className = 'ds-time-chip';
+          chip.innerHTML = '<span>' + escapeHtml(t) + '</span>'
+            + '<button type="button" class="ds-time-chip-rm" aria-label="移除 ' + escapeHtml(t) + '" data-time="' + escapeHtml(t) + '">×</button>';
+          chipsBox.appendChild(chip);
+        });
+      }
+
+      function setSelectedTimes(list, markDirty) {
+        const { valid } = parseHours(Array.isArray(list) ? list.join(',') : String(list || ''));
+        selectedTimes = valid.filter(v => v !== '*');
+        hoursInput.value = selectedTimes.join(', ');
+        renderTimeChips();
+        update();
+        if (markDirty && typeof markConfigDirty === 'function') markConfigDirty();
+      }
+
+      window.__syncNotificationTimeChips = function (list) {
+        setSelectedTimes(list, false);
+      };
+
+      function addPickedTime() {
+        if (!timePicker) return;
+        const val = String(timePicker.value || '').trim();
+        if (!/^\d{2}:\d{2}$/.test(val)) {
+          showToast('请选择有效的时间（HH:MM）', 'warning');
+          return;
+        }
+        if (selectedTimes.includes(val)) {
+          showToast('时间 ' + val + ' 已在列表中', 'info');
+          return;
+        }
+        if (selectedTimes.length >= 24) {
+          showToast('最多添加 24 个发送时间点', 'warning');
+          return;
+        }
+        setSelectedTimes([...selectedTimes, val], true);
+      }
+
+      if (addTimeBtn) addTimeBtn.addEventListener('click', addPickedTime);
+      if (timePicker) timePicker.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); addPickedTime(); }
+      });
+      if (clearTimesBtn) clearTimesBtn.addEventListener('click', () => {
+        if (selectedTimes.length === 0) return;
+        setSelectedTimes([], true);
+      });
+      if (chipsBox) chipsBox.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('.ds-time-chip-rm') : null;
+        if (!btn) return;
+        const target = btn.getAttribute('data-time');
+        setSelectedTimes(selectedTimes.filter(t => t !== target), true);
+      });
 
       function update() {
         const tz = tzSelect.value || 'UTC';
         const tzName = friendlyTz(tz);
         labelInline.textContent = '（按' + tzName + '）';
         const { hh, mm } = currentTzHour(tz);
-        const { valid: hours, invalid } = parseHours(hoursInput.value);
-        const allowAll = hours.length === 0 || hours.includes('*');
-        const inWindow = allowAll || hours.includes(hh);
-        const safeHoursText = escapeHtml(hours.join('、'));
+        const nowHm = hh + ':' + mm;
+        const { valid: slots, invalid } = parseHours(hoursInput.value);
+        const allowAll = slots.length === 0 || slots.includes('*');
+        const hitNow = allowAll || slots.includes(nowHm);
+        const safeSlotsText = escapeHtml(slots.join('、'));
         const safeTzName = escapeHtml(tzName);
+
+        let nextText = '';
+        if (!allowAll && slots.length > 0) {
+          const nextToday = slots.find(s => s > nowHm);
+          nextText = nextToday ? ('今天 ' + nextToday) : ('明天 ' + slots[0]);
+        }
 
         let statusHtml;
         if (allowAll) {
-          statusHtml = '<span class="text-green-700 font-medium">✓ 当前会允许发送</span>'
-            + '<div class="text-xs text-gray-600 mt-1">未限制小时（留空或 *）= 每个整点检查时都可以发。</div>';
-        } else if (inWindow) {
-          statusHtml = '<span class="text-green-700 font-medium">✓ 当前整点在允许列表内，会发送</span>'
-            + '<div class="text-xs text-gray-600 mt-1">允许的小时：<b>' + safeHoursText + '</b>；现在是 <b>' + escapeHtml(hh) + ':' + escapeHtml(mm) + '</b>（' + safeTzName + '）。</div>';
+          statusHtml = '<span class="text-green-700 font-medium">✓ 当前不限时段（每小时整点检查均可发送）</span>'
+            + '<div class="text-xs text-gray-600 mt-1">现在是 <b>' + escapeHtml(nowHm) + '</b>（' + safeTzName + '）。</div>';
+        } else if (hitNow) {
+          statusHtml = '<span class="text-green-700 font-medium">✓ 当前分钟正好命中发送时间点</span>'
+            + '<div class="text-xs text-gray-600 mt-1">已设时间：<b>' + safeSlotsText + '</b>；现在是 <b>' + escapeHtml(nowHm) + '</b>（' + safeTzName + '）。</div>';
         } else {
-          statusHtml = '<span class="text-yellow-700 font-medium">✗ 当前不会发送</span>'
-            + '<div class="text-xs text-gray-600 mt-1">你只允许在 <b>' + safeHoursText + '</b> 点发送；现在是 <b>' + escapeHtml(hh) + ':' + escapeHtml(mm) + '</b>（' + safeTzName + '）。'
-            + '定时任务仍会每小时跑一次，但不推送，任务历史会记「不在允许发送的小时」——这是正常跳过。</div>';
+          statusHtml = '<span class="text-indigo-600 font-medium">⏱ 下一次定时检查发送：' + escapeHtml(nextText) + '</span>'
+            + '<div class="text-xs text-gray-600 mt-1">已设时间：<b>' + safeSlotsText + '</b>；现在是 <b>' + escapeHtml(nowHm) + '</b>（' + safeTzName + '）。非设定时间点会自动静默跳过。</div>';
         }
 
         const invalidHtml = invalid.length > 0
@@ -1683,18 +1830,19 @@
         const repeatModeOn = !!(repeatEl && repeatEl.checked);
         const repeatNoteHtml = !allowAll
           ? (repeatModeOn
-              ? '<div class="text-xs text-indigo-600 mt-1">已开启全局按时段重复：命中日级规则当天将在 <b>' + safeHoursText + '</b> 点各推一次（单条规则可单独覆盖）。</div>'
-              : '<div class="text-xs text-gray-500 mt-1">当前全局模式：日级规则命中当天仅在首个允许整点推一次（可在下方开启各时段重复，或在单条订阅规则里单独开启）。</div>')
+              ? '<div class="text-xs text-indigo-600 mt-1">已开启全局各时段重复：命中日级规则当天将在 <b>' + safeSlotsText + '</b> 各推一次（单条规则可单独覆盖）。</div>'
+              : '<div class="text-xs text-gray-500 mt-1">当前全局模式：日级规则命中当天仅在首个时间点推一次（可在下方开启各时段重复，或在单条订阅规则里单独开启）。</div>')
           : (repeatModeOn
-              ? '<div class="text-xs text-yellow-700 mt-1">提示：已勾选各时段重复，但「允许发送的小时」为留空或 *，为防 24 小时刷屏将按每天一次发送；请填具体小时（如 10, 16, 20）。</div>'
+              ? '<div class="text-xs text-yellow-700 mt-1">提示：已勾选各时段重复，但尚未添加具体时间点，为防刷屏仍按每天一次发送；请先在上方添加具体时间（如 10:00、16:30、21:01）。</div>'
               : '');
 
         preview.innerHTML =
           '<div class="text-gray-800">' + statusHtml + repeatNoteHtml + invalidHtml + '</div>'
-          + '<div class="text-xs text-gray-500 mt-2">时区代码：' + escapeHtml(tz) + ' · 预览仅反映输入框内容，保存后调度器才用服务器上的值。</div>';
+          + '<div class="text-xs text-gray-500 mt-2">时区代码：' + escapeHtml(tz) + ' · 精确到分钟由 Workers 每分钟 Cron 触发，保存后立即生效。</div>';
       }
 
       window.__refreshNotificationHoursPreview = update;
+      renderTimeChips();
 
       tzSelect.addEventListener('change', update);
       hoursInput.addEventListener('input', update);

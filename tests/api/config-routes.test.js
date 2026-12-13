@@ -198,6 +198,25 @@ describe('POST /api/config', () => {
     expect(cfg.REMINDER_RULE_TEMPLATES[0].rules).toHaveLength(2);
     expect(cfg.REMINDER_RULE_TEMPLATES[0].rules[0].matchMode).toBe('range');
   });
+
+  it('NOTIFICATION_HOURS 支持分钟级 HH:MM 格式与旧版整点小时兼容归一化', async () => {
+    const cookie = await loginCookie();
+    const res = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          NOTIFICATION_HOURS: ['10:00', '9:5', '21：01', '16', '25:99', 'bad']
+        })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const getRes = await app.request('/api/config', { headers: { Cookie: cookie } }, env);
+    const cfg = await getRes.json();
+    expect(cfg.NOTIFICATION_HOURS).toEqual(['10:00', '09:05', '21:01', '16', '23:59']);
+  });
 });
 
 describe('POST /api/test-notification (WPUSH)', () => {

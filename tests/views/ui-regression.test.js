@@ -82,7 +82,9 @@ describe('configPage 回归检查', () => {
   it('使用 IS_DEFAULT_PASSWORD 判断默认密码提示且不使用 Tailwind v3 amber-* 类', () => {
     expect(configPage).toContain('config.IS_DEFAULT_PASSWORD !== true');
     expect(configPage).not.toMatch(/\b(?:bg|text|border)-amber-\d+/);
-    expect(configPage).toContain('escapeHtml(hours.join');
+    expect(configPage).toContain('escapeHtml(slots.join');
+    expect(configPage).toContain('id="notificationTimePicker"');
+    expect(configPage).toContain('id="notificationTimeChips"');
   });
 
   it('已移除 30 秒轮询 /api/config 的死代码', () => {

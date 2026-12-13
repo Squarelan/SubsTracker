@@ -21,9 +21,9 @@ binding = "SUBSCRIPTIONS_KV"
 id = "c838ec2eb79f46e8978a97fbf7939f2b"
 preview_id = "20f7b2f94ff7421e986c8ee5c5695b69"
 
-# 新版已验收，每小时检查到期提醒与待重试的渠道。
+# 每分钟检查到期提醒（仅在命中配置分钟/整点/待重试任务时读写 KV，避免浪费配额）
 [triggers]
-crons = ["0 * * * *"]
+crons = ["* * * * *"]
 
 [vars]
 ENVIRONMENT = "production"

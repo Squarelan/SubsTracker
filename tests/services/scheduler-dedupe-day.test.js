@@ -378,4 +378,60 @@ describe('日级去重与成功后占位', () => {
     vi.setSystemTime(new Date('2026-06-14T08:00:00Z'));
     expect((await checkExpiringSubscriptions(env)).sentCount).toBe(0);
   });
+
+  it('分钟级时间点 (21:01) 精确触发，闲置分钟零 KV 写入；同小时多时间点 (10:00/10:30) 开启重复时各推一次', async () => {
+    vi.useFakeTimers();
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        TIMEZONE: 'Asia/Shanghai',
+        NOTIFICATION_HOURS: ['10:00', '10:30', '21:01'],
+        NOTIFY_EVERY_ALLOWED_HOUR: true,
+        ENABLED_NOTIFIERS: ['webhook'],
+        WEBHOOK_URL: 'https://example.com/h',
+        WEBHOOK_METHOD: 'POST'
+      })
+    );
+    await subRepo.save(env, {
+      id: 'sub-min',
+      name: '分钟级订阅',
+      expiryDate: '2026-06-13T16:00:00.000Z', // 北京时间 2026-06-14 00:00
+      isActive: true,
+      autoRenew: false
+    });
+    await remindersRepo.replaceForSubscription(env, 'sub-min', [
+      remindersRepo.normalizeRule({ id: 'r-min', type: 'on_expiry', value: 0, unit: 'days', isEnabled: true })
+    ]);
+
+    vi.stubGlobal('fetch', async () => /** @type {any} */ ({ ok: true, json: async () => ({ ok: true }), text: async () => 'ok' }));
+
+    // 北京 10:00 → 触发
+    vi.setSystemTime(new Date('2026-06-14T02:00:00Z'));
+    expect((await checkExpiringSubscriptions(env, { isMinuteTick: true }))?.sentCount).toBe(1);
+
+    // 北京 10:15（闲置分钟）→ 快速跳过且不写 sched_log
+    const logsBefore = (await env.SUBSCRIPTIONS_KV.list({ prefix: 'sched_log:' })).keys.length;
+    vi.setSystemTime(new Date('2026-06-14T02:15:00Z'));
+    const idle = await checkExpiringSubscriptions(env, { isMinuteTick: true });
+    expect(idle?.sentCount).toBe(0);
+    expect(idle?.status).toBe('skipped');
+    const logsAfterIdle = (await env.SUBSCRIPTIONS_KV.list({ prefix: 'sched_log:' })).keys.length;
+    expect(logsAfterIdle).toBe(logsBefore);
+
+    // 北京 10:30（同小时第二个时间点）→ 再次触发
+    vi.setSystemTime(new Date('2026-06-14T02:30:00Z'));
+    const halfHour = await checkExpiringSubscriptions(env, { isMinuteTick: true });
+    expect(halfHour?.sentCount).toBe(1);
+    expect(halfHour?.currentHour).toBe('10:30');
+
+    // 北京 21:00（非配置分钟）→ 整点跳过
+    vi.setSystemTime(new Date('2026-06-14T13:00:00Z'));
+    expect((await checkExpiringSubscriptions(env, { isMinuteTick: true }))?.sentCount).toBe(0);
+
+    // 北京 21:01 → 精确触发
+    vi.setSystemTime(new Date('2026-06-14T13:01:00Z'));
+    const minuteHit = await checkExpiringSubscriptions(env, { isMinuteTick: true });
+    expect(minuteHit?.sentCount).toBe(1);
+    expect(minuteHit?.currentHour).toBe('21:01');
+  });
 });

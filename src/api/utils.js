@@ -77,13 +77,24 @@ function sanitizeNotificationHours(input) {
   const seen = new Set();
   const result = [];
   for (const item of raw) {
-    const value = String(item ?? '').trim();
+    const value = String(item ?? '').trim().replace(/：/g, ':');
     if (!value) continue;
     const upperValue = value.toUpperCase();
     if (upperValue === '*' || upperValue === 'ALL') {
       if (!seen.has('*')) {
         seen.add('*');
         result.push('*');
+      }
+      continue;
+    }
+    const hmMatch = value.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (hmMatch) {
+      const h = Math.max(0, Math.min(23, Math.floor(Number(hmMatch[1]))));
+      const m = Math.max(0, Math.min(59, Math.floor(Number(hmMatch[2]))));
+      const normalized = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        result.push(normalized);
       }
       continue;
     }

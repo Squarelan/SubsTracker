@@ -96,23 +96,35 @@ async function writeLastFireAt(env, subId, ruleId, iso) {
  * 入口：被 Cron 触发的 scheduled() 调用。
  *
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ isMinuteTick?: boolean }} [opts]
  * @returns {Promise<import('../data/scheduler-logs.repo.js').SchedulerLogEntry|null>}
  */
-export async function checkExpiringSubscriptions(env) {
+export async function checkExpiringSubscriptions(env, opts = {}) {
+  const isMinuteTick = !!(opts && opts.isMinuteTick);
   const startedAtIso = new Date().toISOString();
   try {
     const deliveryJobs = createDeliveryJobsRepository(env);
     const config = await getConfig(env);
     const timezone = config.TIMEZONE || 'UTC';
     const now = getNowInTimezone(timezone);
+    const nowMinuteStr = String(now.parts.minute).padStart(2, '0');
+    const nowHm = `${now.hourString}:${nowMinuteStr}`;
+    const isTopOfHour = now.parts.minute === 0;
+    const displaySlot = isTopOfHour ? now.hourString : nowHm;
 
     const normalizedHours = Array.isArray(config.NOTIFICATION_HOURS)
       ? config.NOTIFICATION_HOURS
-          .map((h) => String(h).trim())
+          .map((h) => String(h).trim().replace(/：/g, ':'))
           .filter((h) => h.length > 0)
           .map((h) => {
             const up = h.toUpperCase();
             if (up === '*' || up === 'ALL') return '*';
+            const hm = h.match(/^(\d{1,2}):(\d{1,2})$/);
+            if (hm) {
+              const hh = String(Math.max(0, Math.min(23, Number(hm[1])))).padStart(2, '0');
+              const mm = String(Math.max(0, Math.min(59, Number(hm[2])))).padStart(2, '0');
+              return `${hh}:${mm}`;
+            }
             // 仅对纯数字做两位补齐；'*' 之类通配符保持原样
             return /^\d+$/.test(h) ? h.padStart(2, '0') : up;
           })
@@ -121,7 +133,48 @@ export async function checkExpiringSubscriptions(env) {
       normalizedHours.length > 0 &&
       !normalizedHours.includes('*') &&
       !normalizedHours.includes('ALL');
-    const inWindow = !hasExplicitHours || normalizedHours.includes(now.hourString);
+
+    let matchedSlot = null;
+    if (!hasExplicitHours) {
+      // 未限制时段：分钟级 Cron 下仅整点(:00)触发，防止每分钟写 KV 耗尽免费配额
+      matchedSlot = (!isMinuteTick || isTopOfHour) ? now.hourString : null;
+    } else {
+      for (const slot of normalizedHours) {
+        if (slot.includes(':')) {
+          if (slot === nowHm) {
+            matchedSlot = slot;
+            break;
+          }
+        } else if (slot === now.hourString && (!isMinuteTick || isTopOfHour)) {
+          matchedSlot = slot;
+          break;
+        }
+      }
+    }
+    const inWindow = matchedSlot !== null;
+
+    // 分钟级 Cron 闲置分钟快速退出：既非发送时刻、又非整点、又无待重试任务 → 零 KV 读写
+    if (isMinuteTick && !inWindow && !isTopOfHour) {
+      const earlyPending = await deliveryJobs.pending(now.utc.getTime());
+      if (earlyPending.length === 0) {
+        return {
+          key: '',
+          startedAt: startedAtIso,
+          finishedAt: new Date().toISOString(),
+          timezone,
+          currentHour: nowHm,
+          configuredHours: normalizedHours,
+          inWindow: false,
+          checkedCount: 0,
+          matchedCount: 0,
+          dedupedCount: 0,
+          sentCount: 0,
+          autoRenewedCount: 0,
+          status: 'skipped',
+          reason: `闲置分钟快速跳过 (${nowHm})`
+        };
+      }
+    }
 
     // 直接从 repo 读取纯订阅数据，避免多做一轮 N 次规则读取以及把派生字段写回 sub:{id}
     const subscriptions = await subRepo.listAll(env);
@@ -236,7 +289,7 @@ export async function checkExpiringSubscriptions(env) {
         startedAt: startedAtIso,
         finishedAt: new Date().toISOString(),
         timezone,
-        currentHour: now.hourString,
+        currentHour: displaySlot,
         configuredHours: normalizedHours,
         inWindow: false,
         checkedCount: activeCount,
@@ -246,7 +299,7 @@ export async function checkExpiringSubscriptions(env) {
         sendResult,
         autoRenewedCount,
         status: 'skipped',
-        reason: `当前${timezone} ${now.hourString}点不在允许发送的小时 [${normalizedHours.join(',') || '未限制=每小时'}] 内（正常跳过，不会发通知）`,
+        reason: `当前${timezone} ${nowHm} 不在允许发送的时间 [${normalizedHours.join(',') || '未限制=每小时整点'}] 内（正常跳过，不会发通知）`,
         extra: { jobs: jobSummaries }
       });
     }
@@ -310,7 +363,7 @@ export async function checkExpiringSubscriptions(env) {
         const trigger = candidate.rule.type === 'after_expiry'
           ? `${fingerprint}:${Math.floor(nowMs / MS_PER_HOUR)}`
           : repeatEveryWindowHour
-            ? `${fingerprint}:${localYmd}:${now.hourString}`
+            ? `${fingerprint}:${localYmd}:${matchedSlot || nowHm}`
             : (candidate.rule.type === 'before_expiry' && candidate.rule.unit !== 'hours' && candidate.rule.value > 0 && candidate.rule.matchMode !== 'exact')
               ? `${fingerprint}:${localYmd}`
               : fingerprint;
@@ -460,7 +513,7 @@ export async function checkExpiringSubscriptions(env) {
       startedAt: startedAtIso,
       finishedAt: new Date().toISOString(),
       timezone,
-      currentHour: now.hourString,
+      currentHour: displaySlot,
       configuredHours: normalizedHours,
       inWindow,
       checkedCount: activeCount,
