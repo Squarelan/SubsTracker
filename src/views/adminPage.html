@@ -2139,6 +2139,8 @@ const lunarBiz = {
 
     const listShowLunar = document.getElementById('listShowLunar');
     if (listShowLunar) {
+      const savedLunar = safeGetStorage('showLunar');
+      listShowLunar.checked = savedLunar !== null ? (savedLunar === 'true') : true;
       listShowLunar.addEventListener('change', handleListLunarToggle);
     }
 
@@ -3983,8 +3985,8 @@ const lunarBiz = {
       }
     }
     
-    // 全局时区配置
-    let globalTimezone = 'Asia/Shanghai';
+    // 全局时区配置（优先读取服务端首屏注入值，消除时钟与日期二次跳动）
+    let globalTimezone = (window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.timezone) || 'Asia/Shanghai';
     
     // 跨标签页监听系统配置的时区变更事件（替代每 2 秒轮询）
     window.addEventListener('storage', (e) => {
@@ -3993,27 +3995,37 @@ const lunarBiz = {
       }
     });
 
-    // 先加载系统配置拿到真实时区，再启动时钟并加载一次订阅列表（避免初始 UTC 闪烁与重复请求）
-    async function showSystemTime() {
-      try {
-        const response = await apiFetch('/api/config');
-        if (response.ok) {
-          const config = await response.json();
-          window.DEBUG_LOGS = config.DEBUG_LOGS === true;
-          if (config && config.TIMEZONE) {
-            globalTimezone = config.TIMEZONE;
-          }
-          if (config && Array.isArray(config.REMINDER_RULE_TEMPLATES)) {
-            if (window.ReminderRulesEditor && typeof window.ReminderRulesEditor.setTemplates === 'function') {
-              window.ReminderRulesEditor.setTemplates(config.REMINDER_RULE_TEMPLATES);
-            } else {
-              window.__initialReminderTemplates = config.REMINDER_RULE_TEMPLATES;
-            }
-          }
+    function applyInitialConfig(config) {
+      if (!config || typeof config !== 'object') return;
+      window.DEBUG_LOGS = config.DEBUG_LOGS === true;
+      if (config.TIMEZONE) {
+        globalTimezone = config.TIMEZONE;
+      }
+      if (Array.isArray(config.REMINDER_RULE_TEMPLATES)) {
+        if (window.ReminderRulesEditor && typeof window.ReminderRulesEditor.setTemplates === 'function') {
+          window.ReminderRulesEditor.setTemplates(config.REMINDER_RULE_TEMPLATES);
+        } else {
+          window.__initialReminderTemplates = config.REMINDER_RULE_TEMPLATES;
         }
-      } catch (e) {
-        if (e && e.message === 'AUTH_EXPIRED') return;
-        console.error('加载系统配置失败:', e);
+      }
+    }
+
+    // 优先使用服务端首屏注入的配置与订阅数据同步渲染（零闪烁、零额外往返）；缺失时回退到 API 拉取
+    async function showSystemTime() {
+      const boot = window.__SUBSTRACKER_BOOTSTRAP__;
+      if (boot && boot.config) {
+        applyInitialConfig(boot.config);
+      } else {
+        try {
+          const response = await apiFetch('/api/config');
+          if (response.ok) {
+            const config = await response.json();
+            applyInitialConfig(config);
+          }
+        } catch (e) {
+          if (e && e.message === 'AUTH_EXPIRED') return;
+          console.error('加载系统配置失败:', e);
+        }
       }
 
       function formatTimezoneDisplay(tz) {
@@ -4080,7 +4092,13 @@ const lunarBiz = {
 
       update();
       setInterval(update, 1000);
-      loadSubscriptions();
+      if (boot && Array.isArray(boot.subscriptions)) {
+        subscriptionsCache = boot.subscriptions;
+        populateCategoryFilter(subscriptionsCache);
+        renderSubscriptionTable();
+      } else {
+        loadSubscriptions();
+      }
     }
     showSystemTime();
     // --- 新增：移动端菜单控制脚本 ---
@@ -4627,13 +4645,19 @@ const lunarBiz = {
     </div>
   </footer>
   <script>
-    // 显示版本号
-    fetch('/api/version').then(r=>r.json()).then(d=>{
-      if(d.version){
-        const verEl=document.getElementById('dsFooterVersion');
-        if(verEl) verEl.textContent='v'+d.version;
+    // 显示版本号（优先读取服务端首屏注入）
+    (function () {
+      const verEl = document.getElementById('dsFooterVersion');
+      if (!verEl) return;
+      const bootVer = window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.version;
+      if (bootVer) {
+        verEl.textContent = 'v' + bootVer;
+        return;
       }
-    }).catch(()=>{});
+      fetch('/api/version').then(r=>r.json()).then(d=>{
+        if (d.version) verEl.textContent = 'v' + d.version;
+      }).catch(()=>{});
+    })();
   </script>
 </body>
 </html>

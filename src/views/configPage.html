@@ -304,7 +304,7 @@
               </span>
             </label>
             <label class="inline-flex items-center cursor-pointer select-none">
-              <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
+              <input type="checkbox" id="showLunarGlobal" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
               <span class="ml-2 text-sm text-gray-700">在通知消息中附带农历日期</span>
             </label>
           </div>
@@ -321,7 +321,7 @@
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="bark" class="form-checkbox h-3.5 w-3.5 rounded"><span>Bark</span></label>
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="wechatbot" class="form-checkbox h-3.5 w-3.5 rounded"><span>企业微信</span></label>
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="webhook" class="form-checkbox h-3.5 w-3.5 rounded"><span>Webhook</span></label>
-            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="notifyx" class="form-checkbox h-3.5 w-3.5 rounded" checked><span>NotifyX</span></label>
+            <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="notifyx" class="form-checkbox h-3.5 w-3.5 rounded"><span>NotifyX</span></label>
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="serverchan" class="form-checkbox h-3.5 w-3.5 rounded"><span>Server酱</span></label>
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="ntfy" class="form-checkbox h-3.5 w-3.5 rounded"><span>ntfy</span></label>
             <label class="ds-channel-chip"><input type="checkbox" name="enabledNotifiers" value="gotify" class="form-checkbox h-3.5 w-3.5 rounded"><span>Gotify</span></label>
@@ -344,7 +344,7 @@
                     <button type="button" id="clearThirdPartyToken" class="btn-warning px-3 py-2 text-xs whitespace-nowrap">清空</button>
                   </div>
                 </div>
-                <p id="THIRD_PARTY_API_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="THIRD_PARTY_API_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-xs text-gray-500">调用 <code>POST /api/notify</code> 或 <code>/api/notify/{token}</code> 时携带；清空并保存可禁用。</p>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
@@ -376,7 +376,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="TG_BOT_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="TG_BOT_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
               </div>
               <div>
                 <label for="tgChatId" class="block text-sm font-medium text-gray-700">Chat ID</label>
@@ -405,7 +405,7 @@
                   <i class="fas fa-eraser mr-2"></i>清空
                 </button>
               </div>
-              <p id="NOTIFYX_API_KEYStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+              <p id="NOTIFYX_API_KEYStatus" class="mt-1 text-xs text-gray-500"></p>
               <p class="mt-1 text-sm text-gray-500">从 <a href="https://www.notifyx.cn/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">NotifyX平台</a> 获取的 API Key</p>
             </div>
             <div class="flex justify-end">
@@ -426,7 +426,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="WEBHOOK_URLStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="WEBHOOK_URLStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">请填写自建服务或第三方平台提供的 Webhook 地址，例如 <code>https://your-webhook-endpoint.com/path</code></p>
               </div>
               <div>
@@ -445,7 +445,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="WEBHOOK_HEADERSStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="WEBHOOK_HEADERSStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">JSON格式的自定义请求头；直接留空表示保持原值不变，点「清空」并保存可恢复默认</p>
               </div>
               <div>
@@ -472,7 +472,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="WECHATBOT_WEBHOOKStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="WECHATBOT_WEBHOOKStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">从企业微信群聊中添加机器人获取的 Webhook URL</p>
               </div>
               <div>
@@ -514,7 +514,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="RESEND_API_KEYStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="RESEND_API_KEYStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">从 <a href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">Resend控制台</a> 获取的 API Key</p>
               </div>
               <div>
@@ -556,7 +556,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="BARK_DEVICE_KEYStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="BARK_DEVICE_KEYStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">从 <a href="https://apps.apple.com/cn/app/bark-customed-notifications/id1403753865" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">Bark iOS 应用</a> 中获取的设备Key</p>
               </div>
               <div>
@@ -591,7 +591,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="GOTIFY_APP_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="GOTIFY_APP_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
               </div>
             </div>
             <div class="flex justify-end">
@@ -622,7 +622,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="NTFY_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="NTFY_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
               </div>
             </div>
             <div class="flex justify-end">
@@ -643,7 +643,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="SERVERCHAN_SENDKEYStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="SERVERCHAN_SENDKEYStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">支持 Server酱 Turbo（<code>SCT...</code>）、Server酱 3（<code>sctp...</code>）与 <a href="https://doc.max.ft07.com/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">Server酱 Max</a>（<code>scx-...</code>），可从 <a href="https://sct.ftqq.com/" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">Server酱</a> 获取 SendKey</p>
               </div>
             </div>
@@ -665,7 +665,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="PUSHPLUS_TOKENStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="PUSHPLUS_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
               </div>
               <div>
                 <label for="pushplusTopic" class="block text-sm font-medium text-gray-700">群组编码 Topic（可选）</label>
@@ -701,7 +701,7 @@
                     <i class="fas fa-eraser mr-2"></i>清空
                   </button>
                 </div>
-                <p id="WPUSH_APIKEYStatus" class="mt-1 text-xs text-gray-500">加载中...</p>
+                <p id="WPUSH_APIKEYStatus" class="mt-1 text-xs text-gray-500"></p>
                 <p class="mt-1 text-sm text-gray-500">从 <a href="https://wpush.cn/settings" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800">WPUSH 设置页</a> 获取 API Key</p>
               </div>
               <div>
@@ -917,12 +917,7 @@
       });
     }
 
-    async function loadConfig() {
-      try {
-        const response = await apiFetch('/api/config');
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const config = await response.json();
-
+    function applyConfigToForm(config) {
         CLEAR_SECRET_FIELDS.clear();
 
         // === 安全策略 ===
@@ -1031,6 +1026,14 @@
         if (typeof window.__refreshNotificationHoursPreview === 'function') {
           window.__refreshNotificationHoursPreview();
         }
+    }
+
+    async function loadConfig() {
+      try {
+        const response = await apiFetch('/api/config');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const config = await response.json();
+        applyConfigToForm(config);
       } catch (error) {
         if (error && error.message === 'AUTH_EXPIRED') return;
         console.error('加载配置失败:', error);
@@ -1522,8 +1525,6 @@
       wireClearSecretButton('clearPushplusToken', 'pushplusToken', 'PUSHPLUS_TOKEN');
       if (document.getElementById('clearWpushApikey')) wireClearSecretButton('clearWpushApikey', 'wpushApikey', 'WPUSH_APIKEY');
 
-      loadConfig();
-
       // 表单变更检测：显示悬浮保存栏 + beforeunload 提示
       const form = document.getElementById('configForm');
       form.addEventListener('input', markConfigDirty);
@@ -1534,8 +1535,10 @@
       });
     });
     
-    // 前端展示时区（加载配置后同步为系统配置时区，无需每 30 秒轮询 /api/config）
-    let globalTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    // 前端展示时区（优先使用服务端首屏注入的配置时区，避免切换跳动）
+    let globalTimezone = (window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.timezone)
+      || Intl.DateTimeFormat().resolvedOptions().timeZone
+      || 'UTC';
     let systemTimeTimer = null;
 
     function formatClockTimezoneDisplay(tz) {
@@ -1842,7 +1845,6 @@
       }
 
       window.__refreshNotificationHoursPreview = update;
-      renderTimeChips();
 
       tzSelect.addEventListener('change', update);
       hoursInput.addEventListener('input', update);
@@ -1850,6 +1852,20 @@
       const repeatHourToggle = document.getElementById('notifyEveryAllowedHour');
       if (repeatHourToggle) repeatHourToggle.addEventListener('change', update);
       setInterval(update, 30000);
+    })();
+
+    // 首屏同步注入配置：消除默认勾选、空白时段与渠道折叠的跳动闪烁
+    (function () {
+      const boot = window.__SUBSTRACKER_BOOTSTRAP__;
+      if (boot && boot.config) {
+        applyConfigToForm(boot.config);
+      } else {
+        const form = document.getElementById('configForm');
+        if (form) form.style.visibility = 'hidden';
+        loadConfig().finally(() => {
+          if (form) form.style.visibility = '';
+        });
+      }
     })();
 
     // ───────────────────────────────────────────────────────

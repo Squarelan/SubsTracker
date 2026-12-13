@@ -1534,6 +1534,11 @@
       defaults: DEFAULTS
     };
 
+    var bootCfg = window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.config;
+    if (bootCfg && bootCfg.THEME_MODE && !safeGet(LS_KEY) && bootCfg.THEME_MODE !== T.mode) {
+      T.mode = bootCfg.THEME_MODE;
+      persistLocal();
+    }
     applyAppearance();
 
     if (document.readyState === "loading") {
@@ -1544,7 +1549,7 @@
     }
 
     window.addEventListener("load", async function () {
-      if (window.location.pathname.startsWith("/admin")) {
+      if (window.location.pathname.startsWith("/admin") && !safeGet(LS_KEY) && !bootCfg) {
         try {
           var res = await fetch("/api/config", { credentials: "same-origin" });
           if (!res.ok) return;

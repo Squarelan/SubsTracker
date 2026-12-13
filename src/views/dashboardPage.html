@@ -132,6 +132,9 @@
       <div class="loading-skeleton"></div>
       <div class="loading-skeleton"></div>
       <div class="loading-skeleton"></div>
+      <div class="loading-skeleton"></div>
+      <div class="loading-skeleton"></div>
+      <div class="loading-skeleton"></div>
     </div>
 
     <div class="bg-white rounded-lg shadow-md overflow-hidden mb-6">
@@ -253,8 +256,8 @@
       return currencySymbols[code] || (code ? code + ' ' : '¥');
     }
 
-    // 配置时区（由 loadDashboardData 从后端填入），优先于浏览器本地时区显示
-    let configTimezone = '';
+    // 配置时区（优先使用服务端首屏注入值，避免时钟先闪浏览器时区再跳动）
+    let configTimezone = (window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.timezone) || '';
     let systemTimeTimer = null;
 
     // 前端统一时区显示（优先配置时区，回退浏览器本地时区）

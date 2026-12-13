@@ -100,4 +100,49 @@ describe('Hono app 路由兼容', () => {
     const html = await res.text();
     expect(html).toContain('<!DOCTYPE html');
   });
+
+  it('已登录 GET /admin/config 与 /admin 注入脱敏首屏引导数据且不泄露密钥', async () => {
+    await env.SUBSCRIPTIONS_KV.put(
+      'config',
+      JSON.stringify({
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'super-secret-password-123',
+        JWT_SECRET: 'super-secret-jwt-key-456',
+        TIMEZONE: 'Asia/Shanghai',
+        NOTIFICATION_HOURS: ['10:00', '21:01'],
+        NOTIFY_EVERY_ALLOWED_HOUR: true,
+        TG_BOT_TOKEN: '123456:SECRET_TG_TOKEN',
+        RESEND_API_KEY: 're_SECRET_RESEND_KEY'
+      })
+    );
+    const loginRes = await app.request('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'super-secret-password-123' })
+    }, env);
+    expect(loginRes.status).toBe(200);
+    const cookie = loginRes.headers.get('Set-Cookie')?.split(';')[0] || '';
+
+    const configPageRes = await app.request('/admin/config', { headers: { Cookie: cookie } }, env);
+    expect(configPageRes.status).toBe(200);
+    expect(configPageRes.headers.get('Cache-Control')).toBe('no-store');
+    const configHtml = await configPageRes.text();
+    expect(configHtml).toContain('window.__SUBSTRACKER_BOOTSTRAP__=');
+    expect(configHtml).toContain('"NOTIFY_EVERY_ALLOWED_HOUR":true');
+    expect(configHtml).toContain('"NOTIFICATION_HOURS":["10:00","21:01"]');
+    expect(configHtml).toContain('"TG_BOT_TOKEN_CONFIGURED":true');
+    expect(configHtml).not.toContain('super-secret-password-123');
+    expect(configHtml).not.toContain('super-secret-jwt-key-456');
+    expect(configHtml).not.toContain('SECRET_TG_TOKEN');
+    expect(configHtml).not.toContain('re_SECRET_RESEND_KEY');
+
+    const adminPageRes = await app.request('/admin', { headers: { Cookie: cookie } }, env);
+    expect(adminPageRes.status).toBe(200);
+    expect(adminPageRes.headers.get('Cache-Control')).toBe('no-store');
+    const adminHtml = await adminPageRes.text();
+    expect(adminHtml).toContain('window.__SUBSTRACKER_BOOTSTRAP__=');
+    expect(adminHtml).toContain('"subscriptions":[');
+    expect(adminHtml).not.toContain('SECRET_TG_TOKEN');
+    expect(adminHtml).not.toContain('super-secret-jwt-key-456');
+  });
 });

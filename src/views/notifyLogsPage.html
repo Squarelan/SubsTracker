@@ -215,7 +215,7 @@
             </tr>
           </thead>
           <tbody id="logsBody" class="divide-y divide-gray-200 bg-white">
-            <tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">加载中…</td></tr>
+            <tr><td colspan="6" class="px-4 py-4"><div class="loading-skeleton" style="height: 28px; margin-bottom: 10px;"></div><div class="loading-skeleton" style="height: 28px; margin-bottom: 10px;"></div><div class="loading-skeleton" style="height: 28px;"></div></td></tr>
           </tbody>
         </table>
       </div>
@@ -236,8 +236,9 @@
      *   GET /api/config （取 TIMEZONE 用于本地时间显示）
      *   GET /api/subscriptions （映射 subId → 订阅名）
      */
-    let userTz = 'UTC';
+    let userTz = (window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.timezone) || 'UTC';
     let subNameMap = {};
+    let subsReadyPromise = null;
     let latestLogReqId = 0;
     let loadedLogs = [];
     let logQueryParams = null;
@@ -432,6 +433,7 @@
       if (!append) tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-12 text-center text-gray-400">加载中…</td></tr>';
       try {
         const data = await ApiClient.get('/api/notification-logs', params);
+        if (subsReadyPromise) await subsReadyPromise;
         if (reqId !== latestLogReqId) return;
         const seen = new Set(loadedLogs.map(log => log.key));
         for (const log of (data && data.logs) || []) {
@@ -608,13 +610,16 @@
       sync();
     }
 
-    // ─── 启动 ───
+    // ─── 启动（首屏并行拉取，避免 config -> subs -> logs 三级串行等待）───
     (async function init() {
       setupMobileMenu();
-      await loadConfig();
+      const hasBootTz = !!(window.__SUBSTRACKER_BOOTSTRAP__ && window.__SUBSTRACKER_BOOTSTRAP__.timezone);
+      if (!hasBootTz) {
+        await loadConfig();
+      }
       startClock();
-      await loadSubs();
-      await Promise.all([loadLogs(), loadSchedLogs()]);
+      subsReadyPromise = loadSubs();
+      await Promise.all([subsReadyPromise, loadLogs(), loadSchedLogs()]);
     })();
   </script>
   <footer class="ds-footer">

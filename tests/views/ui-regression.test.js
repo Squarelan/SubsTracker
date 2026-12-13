@@ -90,6 +90,12 @@ describe('configPage 回归检查', () => {
   it('已移除 30 秒轮询 /api/config 的死代码', () => {
     expect(configPage).not.toContain('timezoneCheckTimer');
   });
+
+  it('首屏不预勾选农历与 notifyx 且支持服务端同步引导', () => {
+    expect(configPage).not.toMatch(/id="showLunarGlobal"[^>]*\bchecked\b/);
+    expect(configPage).not.toMatch(/value="notifyx"[^>]*\bchecked\b/);
+    expect(configPage).toContain('window.__SUBSTRACKER_BOOTSTRAP__');
+  });
 });
 
 describe('notifyLogsPage 回归检查', () => {
