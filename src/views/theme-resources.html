@@ -106,6 +106,12 @@
     --navbar-bg: rgba(var(--ds-surface-dark-rgb), var(--glass-dark-opacity));
     --footer-bg: rgba(var(--ds-surface-dark-rgb), var(--glass-dark-opacity));
   }
+  :root[data-glass="on"][data-wallpaper]:not(.dark) {
+    --card-surface-bg: rgba(var(--ds-surface-rgb), var(--glass-light-opacity));
+  }
+  :root.dark[data-glass="on"][data-wallpaper] {
+    --card-surface-bg: rgba(var(--ds-surface-dark-rgb), var(--glass-dark-opacity));
+  }
   html[data-glass="on"] .ds-nav-bg,
   html[data-glass="on"] .ds-menu,
   html[data-glass="on"] .ds-footer {
@@ -118,6 +124,36 @@
   html[data-glass="off"] .ds-footer {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+  html[data-wallpaper="image"] body,
+  html[data-wallpaper="image"] body.bg-gray-100,
+  html.dark[data-wallpaper="image"] body,
+  html.dark[data-wallpaper="image"] body.bg-gray-100 {
+    background-color: transparent !important;
+    position: relative;
+  }
+  html[data-wallpaper="image"] body::before {
+    content: "";
+    position: fixed;
+    inset: -24px;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--wallpaper-image);
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    filter: var(--wallpaper-filter, brightness(0.75) blur(5px));
+    transform: scale(1.04);
+  }
+  html[data-glass="on"][data-wallpaper] .ds-list-shell,
+  html[data-glass="on"][data-wallpaper] .shadow-md.bg-white,
+  html[data-glass="on"][data-wallpaper] .bg-white.rounded-lg,
+  html[data-glass="on"][data-wallpaper] .bg-white.rounded-xl,
+  html[data-glass="on"][data-wallpaper] .shadow-xl.bg-white,
+  html[data-glass="on"][data-wallpaper] .responsive-table tr {
+    background-color: var(--card-surface-bg) !important;
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) contrast(var(--glass-contrast)) brightness(var(--glass-brightness, 1));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) contrast(var(--glass-contrast)) brightness(var(--glass-brightness, 1));
   }
 
   html {
@@ -329,6 +365,56 @@
   }
   .ds-switch[aria-checked="true"] { background-color: var(--accent-color); }
   .ds-switch[aria-checked="true"]::after { transform: translate(1rem); }
+  .ds-menu-row-btn {
+    display: inline-flex; align-items: center; gap: .5rem;
+    padding: 0; border: 0; background: transparent; color: var(--secondary-text-color);
+    font-size: 13px; font-family: inherit; cursor: pointer;
+  }
+  .ds-menu-row-btn:hover { color: var(--text-color); }
+  .ds-menu-row-btn .ds-wp-caret { width: 12px; height: 12px; opacity: .7; transition: transform .18s ease; }
+  .ds-menu-row-btn[aria-expanded="true"] .ds-wp-caret { transform: rotate(180deg); }
+  .ds-wp-panel {
+    margin: .15rem .35rem .35rem;
+    padding: .55rem .6rem;
+    border: 1px solid var(--border-color);
+    border-radius: .45rem;
+    background-color: var(--fill-1);
+    width: 13.75rem;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .ds-nav-sheet .ds-wp-panel { width: 100%; margin: .25rem 0 .45rem; }
+  .ds-wp-input {
+    width: 100%; height: 28px; padding: 0 .5rem !important;
+    font-size: 12px !important; line-height: 1.3;
+    border-radius: .375rem !important;
+    box-sizing: border-box;
+  }
+  .ds-wp-actions {
+    display: flex; align-items: center; gap: .35rem; margin-top: .4rem;
+  }
+  .ds-wp-btn {
+    flex: 1 1 0; height: 26px; padding: 0 .5rem;
+    border: 1px solid var(--border-color); border-radius: .375rem;
+    background-color: var(--card-bg-color); color: var(--text-color);
+    font-size: 11.5px; font-weight: 500; font-family: inherit; cursor: pointer;
+    transition: background-color .14s, border-color .14s;
+  }
+  .ds-wp-btn:hover { background-color: var(--hover-bg-color); }
+  .ds-wp-btn--primary {
+    background-color: var(--accent-color); border-color: var(--accent-color); color: #fff;
+  }
+  .ds-wp-btn--primary:hover { filter: brightness(1.06); background-color: var(--accent-color); }
+  .ds-wp-sliders { margin-top: .5rem; display: flex; flex-direction: column; gap: .35rem; }
+  .ds-wp-slider-row { display: flex; flex-direction: column; gap: 2px; }
+  .ds-wp-slider-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--secondary-text-color);
+  }
+  .ds-wp-slider-val { font-family: var(--font-mono); color: var(--text-color); }
+  .ds-wp-range {
+    width: 100%; height: 4px; margin: 2px 0; accent-color: var(--accent-color); cursor: pointer;
+  }
   .ds-menu-reset {
     display: flex; width: 100%; align-items: center; gap: .375rem;
     padding: .4rem .75rem; border: 0; border-radius: .375rem;
@@ -905,7 +991,11 @@
       glassBlur: 8,
       glassLightOpacity: 0.18,
       glassDarkOpacity: 0.2,
-      glassSaturation: 100
+      glassSaturation: 100,
+      wallpaperEnabled: false,
+      wallpaperUrl: "",
+      wallpaperBrightness: 75,
+      wallpaperBlur: 5
     };
 
     var LS_KEY = "subs_ds_theme_v3";
@@ -996,6 +1086,11 @@
       return out;
     }
 
+    function isValidWallpaperUrl(url) {
+      var u = String(url || "").trim();
+      return /^(https?:\/\/|\/)[^\s"'()<>]+$/i.test(u);
+    }
+
     function normalizeState(raw) {
       var s = Object.assign({}, DEFAULTS);
       if (!raw || typeof raw !== "object") return s;
@@ -1003,6 +1098,10 @@
       if (m === "light" || m === "dark" || m === "system") s.mode = m;
       if (typeof raw.preset === "string" && PRESETS.some(function (p) { return p.id === raw.preset; })) s.preset = raw.preset;
       if (typeof raw.glass === "boolean") s.glass = raw.glass;
+      if (typeof raw.wallpaperEnabled === "boolean") s.wallpaperEnabled = raw.wallpaperEnabled;
+      if (typeof raw.wallpaperUrl === "string") s.wallpaperUrl = raw.wallpaperUrl.trim();
+      if (Number.isFinite(Number(raw.wallpaperBrightness))) s.wallpaperBrightness = Math.max(20, Math.min(100, Number(raw.wallpaperBrightness)));
+      if (Number.isFinite(Number(raw.wallpaperBlur))) s.wallpaperBlur = Math.max(0, Math.min(24, Number(raw.wallpaperBlur)));
       return s;
     }
 
@@ -1020,6 +1119,7 @@
 
     var T = loadInitial();
     var menuOpen = false;
+    var wpPanelOpen = false;
     var leaveTimer = 0;
     var sheetOpen = false;
     var sheetExtrasOpen = false;
@@ -1029,7 +1129,15 @@
       return T.mode === "dark" || (T.mode === "system" && !!(mq && mq.matches));
     }
     function isModifiedFromDefault() {
-      return T.mode !== DEFAULTS.mode || T.preset !== DEFAULTS.preset || T.glass !== DEFAULTS.glass;
+      return (
+        T.mode !== DEFAULTS.mode ||
+        T.preset !== DEFAULTS.preset ||
+        T.glass !== DEFAULTS.glass ||
+        T.wallpaperEnabled !== DEFAULTS.wallpaperEnabled ||
+        T.wallpaperUrl !== DEFAULTS.wallpaperUrl ||
+        T.wallpaperBrightness !== DEFAULTS.wallpaperBrightness ||
+        T.wallpaperBlur !== DEFAULTS.wallpaperBlur
+      );
     }
     function persistLocal() {
       T.v = 3;
@@ -1044,6 +1152,7 @@
       "expand": '<svg class="ds-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
       "appearance": '<svg class="ds-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>',
       "glass-effect": '<svg class="ds-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>',
+      "wallpaper": '<svg class="ds-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
       "reset": '<svg class="ds-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>'
     };
     var MENU_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
@@ -1071,6 +1180,19 @@
       root.setProperty("--glass-saturation", Math.max(80, Number(T.glassSaturation) || 100) + "%");
       root.setProperty("--glass-light-opacity", String(T.glassLightOpacity));
       root.setProperty("--glass-dark-opacity", String(T.glassDarkOpacity));
+
+      var wpUrl = String(T.wallpaperUrl || "").trim();
+      if (T.wallpaperEnabled && isValidWallpaperUrl(wpUrl)) {
+        html.setAttribute("data-wallpaper", "image");
+        root.setProperty("--wallpaper-image", 'url("' + wpUrl.replace(/["\\]/g, "\\$&") + '")');
+        var br = (Math.max(20, Math.min(100, Number(T.wallpaperBrightness) || 75)) / 100).toFixed(2);
+        var wb = Math.max(0, Math.min(24, Number(T.wallpaperBlur) || 0));
+        root.setProperty("--wallpaper-filter", "brightness(" + br + ") blur(" + wb + "px)");
+      } else {
+        html.removeAttribute("data-wallpaper");
+        root.removeProperty("--wallpaper-image");
+        root.removeProperty("--wallpaper-filter");
+      }
 
       var mc = document.getElementById("metaThemeColor");
       if (mc) mc.content = dark ? (derived["--ds-bg-dark"] || "#000000") : (derived["--ds-bg-light"] || "#f8f8f9");
@@ -1101,6 +1223,30 @@
           '<span style="--swatch-color:' + p.brandColor + '"></span></button>';
       }).join("");
 
+      function escAttr(v) {
+        return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      var wpPanel = wpPanelOpen
+        ? '<div class="ds-wp-panel" id="dsWpPanel">' +
+            '<input type="url" class="ds-wp-input" id="dsWpUrlInput" placeholder="https://... 壁纸图片 URL" value="' + escAttr(T.wallpaperUrl) + '">' +
+            '<div class="ds-wp-actions">' +
+              '<button type="button" class="ds-wp-btn ds-wp-btn--primary" id="dsWpApply">应用</button>' +
+              '<button type="button" class="ds-wp-btn" id="dsWpClear">清除</button>' +
+            '</div>' +
+            '<div class="ds-wp-sliders">' +
+              '<label class="ds-wp-slider-row">' +
+                '<span class="ds-wp-slider-head"><span>亮度</span><span class="ds-wp-slider-val" id="dsWpBrVal">' + Math.round(T.wallpaperBrightness) + '%</span></span>' +
+                '<input type="range" class="ds-wp-range" id="dsWpBrRange" min="20" max="100" step="1" value="' + Math.round(T.wallpaperBrightness) + '">' +
+              '</label>' +
+              '<label class="ds-wp-slider-row">' +
+                '<span class="ds-wp-slider-head"><span>模糊</span><span class="ds-wp-slider-val" id="dsWpBlurVal">' + Math.round(T.wallpaperBlur) + 'px</span></span>' +
+                '<input type="range" class="ds-wp-range" id="dsWpBlurRange" min="0" max="24" step="1" value="' + Math.round(T.wallpaperBlur) + '">' +
+              '</label>' +
+            '</div>' +
+          '</div>'
+        : "";
+
       var resetBlock = isModifiedFromDefault()
         ? '<div class="ds-menu-divider"></div><button type="button" class="ds-menu-reset" id="dsBtnReset">' + ICONS.reset + '<span>恢复站点默认</span></button>'
         : "";
@@ -1121,6 +1267,14 @@
               '<div class="ds-menu-palette-head">' + ICONS.appearance + '<span>配色</span></div>' +
               '<div class="ds-swatch-group" role="radiogroup" aria-label="配色预设">' + swatches + '</div>' +
             '</div>' +
+            '<div class="ds-menu-row">' +
+              '<button type="button" class="ds-menu-row-btn" id="dsWpTogglePanel" aria-expanded="' + wpPanelOpen + '">' +
+                ICONS.wallpaper + '<span>壁纸</span>' +
+                '<svg class="ds-wp-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>' +
+              '</button>' +
+              '<button type="button" role="switch" class="ds-switch" id="dsSwWallpaper" aria-checked="' + (T.wallpaperEnabled && isValidWallpaperUrl(T.wallpaperUrl)) + '" aria-label="壁纸"></button>' +
+            '</div>' +
+            wpPanel +
             '<div class="ds-menu-row">' +
               '<span class="ds-menu-row-lbl">' + ICONS["glass-effect"] + '<span>玻璃</span></span>' +
               '<button type="button" role="switch" class="ds-switch" id="dsSwGlass" aria-checked="' + T.glass + '" aria-label="玻璃"></button>' +
@@ -1166,6 +1320,98 @@
           applyAppearance();
         };
       });
+      var swWp = slot.querySelector("#dsSwWallpaper");
+      if (swWp) {
+        swWp.onclick = function () {
+          if (!T.wallpaperEnabled || !isValidWallpaperUrl(T.wallpaperUrl)) {
+            if (!isValidWallpaperUrl(T.wallpaperUrl)) {
+              wpPanelOpen = true;
+              T.wallpaperEnabled = true;
+              persistLocal();
+              applyAppearance();
+              var inp = slot.querySelector("#dsWpUrlInput");
+              if (inp) inp.focus();
+              return;
+            }
+            T.wallpaperEnabled = true;
+          } else {
+            T.wallpaperEnabled = false;
+          }
+          persistLocal();
+          applyAppearance();
+        };
+      }
+      var wpToggle = slot.querySelector("#dsWpTogglePanel");
+      if (wpToggle) {
+        wpToggle.onclick = function () {
+          wpPanelOpen = !wpPanelOpen;
+          syncMenuDOM();
+          if (wpPanelOpen) {
+            var inp = slot.querySelector("#dsWpUrlInput");
+            if (inp && !T.wallpaperUrl) inp.focus();
+          }
+        };
+      }
+      var wpInput = slot.querySelector("#dsWpUrlInput");
+      var wpApply = slot.querySelector("#dsWpApply");
+      var wpClear = slot.querySelector("#dsWpClear");
+      function applyWpInputUrl() {
+        if (!wpInput) return;
+        var u = wpInput.value.trim();
+        if (!u) {
+          T.wallpaperUrl = "";
+          T.wallpaperEnabled = false;
+        } else if (isValidWallpaperUrl(u)) {
+          T.wallpaperUrl = u;
+          T.wallpaperEnabled = true;
+        } else {
+          wpInput.setCustomValidity("请输入以 https://、http:// 或 / 开头的有效图片地址");
+          wpInput.reportValidity();
+          return;
+        }
+        wpInput.setCustomValidity("");
+        persistLocal();
+        applyAppearance();
+      }
+      if (wpApply) wpApply.onclick = applyWpInputUrl;
+      if (wpInput) {
+        wpInput.onkeydown = function (e) {
+          if (e.key === "Enter") { e.preventDefault(); applyWpInputUrl(); }
+        };
+      }
+      if (wpClear) {
+        wpClear.onclick = function () {
+          T.wallpaperUrl = "";
+          T.wallpaperEnabled = false;
+          persistLocal();
+          applyAppearance();
+        };
+      }
+      var brRange = slot.querySelector("#dsWpBrRange");
+      var brVal = slot.querySelector("#dsWpBrVal");
+      var blurRange = slot.querySelector("#dsWpBlurRange");
+      var blurVal = slot.querySelector("#dsWpBlurVal");
+      function previewWpFilter() {
+        var br = (Math.max(20, Math.min(100, Number(T.wallpaperBrightness) || 75)) / 100).toFixed(2);
+        var wb = Math.max(0, Math.min(24, Number(T.wallpaperBlur) || 0));
+        document.documentElement.style.setProperty("--wallpaper-filter", "brightness(" + br + ") blur(" + wb + "px)");
+      }
+      if (brRange) {
+        brRange.oninput = function () {
+          T.wallpaperBrightness = Number(brRange.value);
+          if (brVal) brVal.textContent = Math.round(T.wallpaperBrightness) + "%";
+          previewWpFilter();
+        };
+        brRange.onchange = function () { persistLocal(); };
+      }
+      if (blurRange) {
+        blurRange.oninput = function () {
+          T.wallpaperBlur = Number(blurRange.value);
+          if (blurVal) blurVal.textContent = Math.round(T.wallpaperBlur) + "px";
+          previewWpFilter();
+        };
+        blurRange.onchange = function () { persistLocal(); };
+      }
       var swGlass = slot.querySelector("#dsSwGlass");
       if (swGlass) {
         swGlass.onclick = function () {
@@ -1178,6 +1424,7 @@
       if (btnReset) {
         btnReset.onclick = function () {
           T = Object.assign({}, DEFAULTS);
+          wpPanelOpen = false;
           persistLocal();
           applyAppearance();
         };
@@ -1192,7 +1439,11 @@
 
       slot.addEventListener("mouseenter", function () { window.clearTimeout(leaveTimer); });
       slot.addEventListener("mouseleave", function () {
-        if (menuOpen) leaveTimer = window.setTimeout(function () { setMenuOpen(false); }, 300);
+        if (menuOpen) {
+          var active = document.activeElement;
+          if (active && slot.contains(active) && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+          leaveTimer = window.setTimeout(function () { setMenuOpen(false); }, 300);
+        }
       });
       slot.addEventListener("keydown", function (e) {
         if (e.key === "Escape" && menuOpen) {
@@ -1402,6 +1653,99 @@
         });
         pal.appendChild(swGroup);
         extras.appendChild(pal);
+
+        var wpRow = document.createElement("div");
+        wpRow.className = "ds-menu-row";
+        wpRow.innerHTML = '<span class="ds-menu-row-lbl">' + ICONS.wallpaper + '<span>背景壁纸</span></span>';
+        var swW = document.createElement("button");
+        swW.type = "button";
+        swW.setAttribute("role", "switch");
+        swW.className = "ds-switch";
+        swW.setAttribute("aria-checked", String(T.wallpaperEnabled && isValidWallpaperUrl(T.wallpaperUrl)));
+        swW.onclick = function () {
+          T.wallpaperEnabled = !(T.wallpaperEnabled && isValidWallpaperUrl(T.wallpaperUrl));
+          persistLocal();
+          applyAppearance();
+          renderNavSheet();
+        };
+        wpRow.appendChild(swW);
+        extras.appendChild(wpRow);
+
+        var wpBox = document.createElement("div");
+        wpBox.className = "ds-wp-panel";
+        var wpInp = document.createElement("input");
+        wpInp.type = "url";
+        wpInp.className = "ds-wp-input";
+        wpInp.placeholder = "https://... 壁纸图片 URL";
+        wpInp.value = T.wallpaperUrl || "";
+        wpBox.appendChild(wpInp);
+        var wpActs = document.createElement("div");
+        wpActs.className = "ds-wp-actions";
+        var btnApp = document.createElement("button");
+        btnApp.type = "button";
+        btnApp.className = "ds-wp-btn ds-wp-btn--primary";
+        btnApp.textContent = "应用壁纸";
+        btnApp.onclick = function () {
+          var u = wpInp.value.trim();
+          if (!u) { T.wallpaperUrl = ""; T.wallpaperEnabled = false; }
+          else if (isValidWallpaperUrl(u)) { T.wallpaperUrl = u; T.wallpaperEnabled = true; }
+          else { wpInp.setCustomValidity("请输入有效图片链接"); wpInp.reportValidity(); return; }
+          wpInp.setCustomValidity("");
+          persistLocal();
+          applyAppearance();
+          renderNavSheet();
+        };
+        var btnClr = document.createElement("button");
+        btnClr.type = "button";
+        btnClr.className = "ds-wp-btn";
+        btnClr.textContent = "清除";
+        btnClr.onclick = function () {
+          T.wallpaperUrl = "";
+          T.wallpaperEnabled = false;
+          persistLocal();
+          applyAppearance();
+          renderNavSheet();
+        };
+        wpActs.appendChild(btnApp);
+        wpActs.appendChild(btnClr);
+        wpBox.appendChild(wpActs);
+
+        var slWrap = document.createElement("div");
+        slWrap.className = "ds-wp-sliders";
+        [
+          { label: "亮度", key: "wallpaperBrightness", min: 20, max: 100, unit: "%" },
+          { label: "模糊", key: "wallpaperBlur", min: 0, max: 24, unit: "px" }
+        ].forEach(function (cfg) {
+          var row = document.createElement("label");
+          row.className = "ds-wp-slider-row";
+          var hd = document.createElement("span");
+          hd.className = "ds-wp-slider-head";
+          var valEl = document.createElement("span");
+          valEl.className = "ds-wp-slider-val";
+          valEl.textContent = Math.round(T[cfg.key]) + cfg.unit;
+          hd.innerHTML = "<span>" + cfg.label + "</span>";
+          hd.appendChild(valEl);
+          var rng = document.createElement("input");
+          rng.type = "range";
+          rng.className = "ds-wp-range";
+          rng.min = String(cfg.min);
+          rng.max = String(cfg.max);
+          rng.step = "1";
+          rng.value = String(Math.round(T[cfg.key]));
+          rng.oninput = function () {
+            T[cfg.key] = Number(rng.value);
+            valEl.textContent = Math.round(T[cfg.key]) + cfg.unit;
+            var br = (Math.max(20, Math.min(100, Number(T.wallpaperBrightness) || 75)) / 100).toFixed(2);
+            var wb = Math.max(0, Math.min(24, Number(T.wallpaperBlur) || 0));
+            document.documentElement.style.setProperty("--wallpaper-filter", "brightness(" + br + ") blur(" + wb + "px)");
+          };
+          rng.onchange = function () { persistLocal(); };
+          row.appendChild(hd);
+          row.appendChild(rng);
+          slWrap.appendChild(row);
+        });
+        wpBox.appendChild(slWrap);
+        extras.appendChild(wpBox);
 
         var glassRow = document.createElement("div");
         glassRow.className = "ds-menu-row";
