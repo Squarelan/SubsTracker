@@ -10,13 +10,12 @@
  * - JWT_SECRET 永不导出、导入时也不覆盖（避免会话被意外作废；换环境请重新登录）
  * - 订阅 + reminder_rules 一并导出，保证多规则提醒可无损迁移
  */
-import { DEFAULT_CONFIG, getConfig, updateConfig } from '../../data/config.js';
+import { DEFAULT_CONFIG, getConfig } from '../../data/config.js';
 import { isValidTimezone } from '../../core/time.js';
 import { sanitizeNotificationHours, sanitizeReminderRuleTemplates } from '../utils.js';
-import * as subRepo from '../../data/subscriptions.repo.js';
 import * as remindersRepo from '../../data/reminders.repo.js';
 import { getCategories } from '../../data/categories.js';
-import { putKVJson } from '../../data/kv.js';
+import { scopedData, readDataset, publishData } from '../../data/restore-store.js';
 import { SECRET_FIELDS } from './config.js';
 import { VERSION } from './extras.js';
 
@@ -28,7 +27,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5MB
 const MAX_IMPORT_SUBSCRIPTIONS = 5000;
 
 /** 永不导出/覆盖的字段 */
-const NEVER_EXPORT_FIELDS = ['JWT_SECRET', 'ADMIN_PASSWORD'];
+const NEVER_EXPORT_FIELDS = ['JWT_SECRET', 'ADMIN_PASSWORD', '_restore'];
 
 /**
  * @param {any} data
@@ -90,18 +89,19 @@ export async function handleExportBackup(request, env) {
       url.searchParams.get('includeSecrets') === 'true';
 
     const config = await getConfig(env);
+    env = scopedData(env, config);
     const categories = await getCategories(env);
-    const subscriptions = await subRepo.listAll(env);
+    const { entries, ids } = await readDataset(env);
+    const subscriptions = Array.from(ids, id => JSON.parse(entries.get('sub:' + id)));
 
     /** @type {Record<string, any[]>} */
-    const reminderRules = {};
+    const reminderRules = Object.create(null);
     for (const sub of subscriptions) {
       if (!sub || !sub.id) continue;
-      let rules = await remindersRepo.listForSubscription(env, sub.id);
-      if (rules.length === 0) {
-        rules = [remindersRepo.legacyFieldToRule(sub)];
-      }
-      reminderRules[sub.id] = rules;
+      const raw = entries.get('reminder_rules:' + sub.id);
+      reminderRules[sub.id] = raw == null
+        ? [remindersRepo.legacyFieldToRule(sub)]
+        : JSON.parse(raw).map(remindersRepo.normalizeRule);
     }
 
     // 导出体不附带运行时附加字段
@@ -157,6 +157,9 @@ function validateSubscriptionEntry(sub, index) {
   if (typeof sub.id !== 'string' || !sub.id.trim() || /[/\\\s]/.test(sub.id)) {
     return `subscriptions[${index}] 缺少有效 id`;
   }
+  if (new TextEncoder().encode(sub.id).length > 450) {
+    return `subscriptions[${index}] 的 id 过长，无法保存后续修改`;
+  }
   if (typeof sub.name !== 'string' || !sub.name.trim()) {
     return `subscriptions[${index}] 缺少 name`;
   }
@@ -206,8 +209,21 @@ function validateBackup(raw) {
     }
     seenIds.add(raw.subscriptions[i].id);
   }
-  if (raw.reminderRules != null && typeof raw.reminderRules !== 'object') {
-    return { ok: false, message: 'reminderRules 必须是对象' };
+  if (raw.config != null && (typeof raw.config !== 'object' || Array.isArray(raw.config))) {
+    return { ok: false, message: '备份配置必须是对象' };
+  }
+  const validRules = list => Array.isArray(list) &&
+    list.every(r => r && typeof r === 'object' && !Array.isArray(r));
+  if (raw.reminderRules != null && (typeof raw.reminderRules !== 'object' ||
+      Array.isArray(raw.reminderRules) || !Object.values(raw.reminderRules).every(validRules))) {
+    return { ok: false, message: 'reminderRules 必须是按订阅 ID 分组的规则数组' };
+  }
+  if (raw.subscriptions.some(s => s.reminderRules != null && !validRules(s.reminderRules))) {
+    return { ok: false, message: '订阅内的提醒规则格式错误' };
+  }
+  if (raw.categories != null && (!Array.isArray(raw.categories) ||
+      raw.categories.some(c => typeof c !== 'string'))) {
+    return { ok: false, message: '分类必须是字符串数组' };
   }
   return { ok: true, backup: raw };
 }
@@ -295,7 +311,11 @@ export async function handleImportBackup(request, env) {
 
     let body;
     try {
-      body = await request.json();
+      const text = await request.text();
+      if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) {
+        return json({ success: false, message: '备份超过 5MB' }, 400);
+      }
+      body = JSON.parse(text);
     } catch {
       return json({ success: false, message: '请求体不是合法 JSON' }, 400);
     }
@@ -311,7 +331,7 @@ export async function handleImportBackup(request, env) {
     }
     const backup = /** @type {any} */ (validated).backup;
 
-    // 先写订阅/规则，再写配置：避免配置已改但数据半残
+    // 先完成校验和规范化，准备期间不修改活动数据。
     const incomingSubs = backup.subscriptions.filter((s) => s && typeof s.id === 'string' && s.id);
     if (mode === 'replace' && incomingSubs.length === 0) {
       return json(
@@ -348,50 +368,30 @@ export async function handleImportBackup(request, env) {
       return rest;
     });
 
-    const oldIdsBeforeReplace = mode === 'replace' ? await subRepo.listIds(env) : [];
-    const incomingIdSet = new Set(subsToWrite.map((s) => s.id));
-
-    if (mode === 'replace') {
-      await subRepo.replaceAll(env, subsToWrite);
-    } else {
-      await subRepo.saveMany(env, subsToWrite);
+    const config = await getConfig(env);
+    const source = scopedData(env, config);
+    const { entries, ids } = mode === 'merge'
+      ? await readDataset(source)
+      : { entries: new Map(), ids: new Set() };
+    for (const sub of subsToWrite) {
+      ids.add(sub.id);
+      entries.set('sub:' + sub.id, JSON.stringify(sub));
+    }
+    for (const { subId, rules } of rulesToWrite) {
+      entries.set('reminder_rules:' + subId, JSON.stringify(rules));
+    }
+    if (ids.size > MAX_IMPORT_SUBSCRIPTIONS) {
+      return json({ success: false, message: '合并后订阅超过 ' + MAX_IMPORT_SUBSCRIPTIONS + ' 条' }, 400);
     }
     const importedSubs = subsToWrite.length;
-
-    await Promise.all(
-      rulesToWrite.map(({ subId, rules }) => remindersRepo.replaceForSubscription(env, subId, rules))
-    );
-
-    // 覆盖模式在写入新数据完成后，再清理已被移除的旧订阅提醒规则
-    if (mode === 'replace') {
-      const removedIds = oldIdsBeforeReplace.filter((id) => !incomingIdSet.has(id));
-      await Promise.all(removedIds.map((id) => remindersRepo.clearForSubscription(env, id)));
-    }
-
-    // 分类
-    let importedCategories = 0;
-    if (Array.isArray(backup.categories)) {
-      const cats = [
-        ...new Set(
-          backup.categories
-            .filter((c) => typeof c === 'string' && c.trim())
-            .map((c) => c.trim())
-        )
-      ];
-      importedCategories = cats.length;
-      if (mode === 'replace') {
-        await putKVJson(env, 'categories', cats.sort());
-      } else {
-        const existing = await getCategories(env);
-        const set = new Set([...existing, ...cats]);
-        await putKVJson(env, 'categories', [...set].sort());
-      }
-    }
-
-    // 配置放最后，在最新版本上原子合并；恢复不能撤销并发的密码轮换。
-    if (backup.config && typeof backup.config === 'object') {
-      await updateConfig(env, current => mergeConfig(current, backup.config, includeSecrets));
-    }
+    entries.set('sub_index', JSON.stringify([...ids]));
+    const categories = Array.isArray(backup.categories)
+      ? [...new Set(backup.categories.filter(c => typeof c === 'string' && c.trim()).map(c => c.trim()))]
+      : null;
+    const existing = mode === 'merge' || !categories ? await getCategories(source) : [];
+    const importedCategories = categories?.length || 0;
+    entries.set('categories', JSON.stringify([...new Set([...existing, ...(categories || [])])].sort()));
+    await publishData(env, config, entries, current => mergeConfig(current, backup.config, includeSecrets));
 
     return json({
       success: true,

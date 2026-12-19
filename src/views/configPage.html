@@ -774,7 +774,7 @@
               </label>
               <label class="inline-flex items-center text-sm text-gray-700 cursor-pointer">
                 <input type="radio" name="importMode" value="replace" class="form-radio h-4 w-4 text-indigo-600">
-                <span class="ml-2">覆盖（删除现有订阅后整包导入）</span>
+                <span class="ml-2">覆盖（校验成功后整批替换订阅）</span>
               </label>
               <label class="inline-flex items-center text-sm text-gray-700 cursor-pointer">
                 <input type="checkbox" id="importIncludeSecrets" class="form-checkbox h-4 w-4 text-indigo-600 rounded border-gray-300">
@@ -1922,7 +1922,7 @@
         const mode = modeEl ? modeEl.value : 'merge';
         const includeSecrets = document.getElementById('importIncludeSecrets').checked;
 
-        if (mode === 'replace' && !confirm('覆盖模式会删除当前全部订阅后再导入，且不可撤销。确定继续？')) {
+        if (mode === 'replace' && !confirm('覆盖将整批替换现有订阅和提醒。请先导出当前备份，恢复期间暂停编辑。确定继续？')) {
           return;
         }
         if (!confirm('确认从备份恢复？建议先导出一份当前数据作为回滚。')) {

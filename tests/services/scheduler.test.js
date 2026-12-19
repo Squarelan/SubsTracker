@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // @ts-ignore
 import { env } from 'cloudflare:test';
 
+import { handleImportBackup } from '../../src/api/handlers/backup.js';
 import { checkExpiringSubscriptions } from '../../src/services/scheduler.js';
 import * as subRepo from '../../src/data/subscriptions.repo.js';
 import * as remindersRepo from '../../src/data/reminders.repo.js';
@@ -399,4 +400,35 @@ describe('调度器 - 写入日志', () => {
     const usd = await subRepo.getById(env, 's-usd-renew');
     expect(usd.paymentHistory[0].currency).toBe('USD');
   });
+});
+
+it('覆盖恢复后调度器只处理新版本，空提醒列表保持静音', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-05-24T00:00:00Z'));
+  await setConfig({
+    JWT_SECRET: 'secret', TIMEZONE: 'UTC', NOTIFICATION_HOURS: ['00'],
+    ENABLED_NOTIFIERS: ['telegram'], TG_BOT_TOKEN: 'B', TG_CHAT_ID: 'C'
+  });
+  const sub = {
+    id: 'old', name: 'Old', expiryDate: '2026-05-31T03:00:00Z', isActive: true,
+    autoRenew: false, reminderUnit: 'day', reminderValue: 7
+  };
+  await subRepo.save(env, sub);
+  const response = await handleImportBackup(new Request('https://example.test/api/restore', {
+    method: 'POST',
+    body: JSON.stringify({
+      mode: 'replace',
+      backup: {
+        subscriptions: [{ ...sub, id: 'new', name: 'New' }, { ...sub, id: 'silent', name: 'Silent' }],
+        reminderRules: { new: [{ type: 'before_expiry', value: 7, unit: 'days' }], silent: [] }
+      }
+    })
+  }), env);
+  expect(response.status).toBe(200);
+  const send = mockTelegramOk();
+  const log = await checkExpiringSubscriptions(env);
+  expect(log.checkedCount).toBe(2);
+  expect(log.matchedCount).toBe(1);
+  expect(log.sentCount).toBe(1);
+  expect(send).toHaveBeenCalledTimes(1);
 });

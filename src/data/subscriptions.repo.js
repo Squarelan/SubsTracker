@@ -1,4 +1,5 @@
 // @ts-check
+import { dataStore, ensureScope } from './restore-store.js';
 /**
  * 订阅仓库
  *
@@ -29,14 +30,13 @@ const KEY_PREFIX = 'sub:';
  * @returns {Promise<string[]>}
  */
 export async function listIds(env) {
-  const raw = await env.SUBSCRIPTIONS_KV.get(KEY_INDEX);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
+  const raw = await (await dataStore(env)).get(KEY_INDEX);
+  if (raw === null) return [];
+  const ids = JSON.parse(raw);
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id)) {
+    throw new Error('订阅索引无效，已停止操作');
   }
+  return ids;
 }
 
 /**
@@ -55,7 +55,7 @@ async function writeIds(env, ids) {
       deduped.push(id);
     }
   }
-  await env.SUBSCRIPTIONS_KV.put(KEY_INDEX, JSON.stringify(deduped));
+  await (await dataStore(env)).put(KEY_INDEX, JSON.stringify(deduped));
 }
 
 /**
@@ -67,7 +67,7 @@ async function writeIds(env, ids) {
  */
 export async function getById(env, id) {
   if (!id) return null;
-  const raw = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
+  const raw = await (await dataStore(env)).get(KEY_PREFIX + id);
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -87,6 +87,9 @@ export async function getById(env, id) {
  * @returns {Promise<Object[]>}
  */
 export async function listAll(env) {
+  env = await ensureScope(env);
+  const storage = await dataStore(env);
+  await storage.preload();
   const ids = await listIds(env);
   if (ids.length === 0) return [];
   const items = await Promise.all(ids.map((id) => getById(env, id)));
@@ -108,7 +111,7 @@ export async function save(env, subscription) {
   if (!subscription || typeof subscription.id !== 'string' || subscription.id === '') {
     throw new Error('订阅缺少有效 id');
   }
-  await env.SUBSCRIPTIONS_KV.put(
+  await (await dataStore(env)).put(
     KEY_PREFIX + subscription.id,
     JSON.stringify(subscription)
   );
@@ -131,8 +134,9 @@ export async function save(env, subscription) {
  */
 export async function saveMany(env, subs) {
   if (!Array.isArray(subs) || subs.length === 0) return;
+  const kv = await dataStore(env);
   await Promise.all(
-    subs.map((s) => env.SUBSCRIPTIONS_KV.put(KEY_PREFIX + s.id, JSON.stringify(s)))
+    subs.map((s) => kv.put(KEY_PREFIX + s.id, JSON.stringify(s)))
   );
   const idsExisting = await listIds(env);
   const set = new Set(idsExisting);
@@ -153,7 +157,7 @@ export async function saveMany(env, subs) {
  */
 export async function deleteById(env, id) {
   if (!id) return false;
-  const before = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
+  const before = await (await dataStore(env)).get(KEY_PREFIX + id);
   if (!before) {
     // 索引里可能仍有残留，顺手清掉
     const ids = await listIds(env);
@@ -162,7 +166,7 @@ export async function deleteById(env, id) {
     }
     return false;
   }
-  await env.SUBSCRIPTIONS_KV.delete(KEY_PREFIX + id);
+  await (await dataStore(env)).delete(KEY_PREFIX + id);
   const ids = await listIds(env);
   if (ids.includes(id)) {
     await writeIds(env, ids.filter((x) => x !== id));
@@ -173,12 +177,13 @@ export async function deleteById(env, id) {
 /**
  * 整个仓库覆盖（用于迁移、导入等场景）。
  *
- * 流程：先清旧的 sub:{id}（按当前索引），再写新数据。
+ * 仅用于旧数据迁移；用户备份恢复由 restore-store 负责。
  *
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
  * @param {Object[]} subs
  */
 export async function replaceAll(env, subs) {
+  const kv = await dataStore(env);
   const oldIds = await listIds(env);
   const nextSubs = Array.isArray(subs) ? subs.filter((s) => s && typeof s.id === 'string' && s.id) : [];
   const nextIds = nextSubs.map((s) => s.id);
@@ -188,7 +193,7 @@ export async function replaceAll(env, subs) {
   if (nextSubs.length > 0) {
     await Promise.all(
       nextSubs.map((s) =>
-        env.SUBSCRIPTIONS_KV.put(KEY_PREFIX + s.id, JSON.stringify(s))
+        kv.put(KEY_PREFIX + s.id, JSON.stringify(s))
       )
     );
   }
@@ -197,7 +202,7 @@ export async function replaceAll(env, subs) {
   const removedIds = oldIds.filter((id) => !nextIdSet.has(id));
   if (removedIds.length > 0) {
     await Promise.all(
-      removedIds.map((id) => env.SUBSCRIPTIONS_KV.delete(KEY_PREFIX + id))
+      removedIds.map((id) => kv.delete(KEY_PREFIX + id))
     );
   }
 }

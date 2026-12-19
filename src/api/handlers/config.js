@@ -31,7 +31,7 @@ function isConfiguredSecret(value) {
 }
 
 function buildSafeConfig(config) {
-  const { JWT_SECRET, ADMIN_PASSWORD, ...safeConfig } = config;
+  const { JWT_SECRET, ADMIN_PASSWORD, _restore, ...safeConfig } = config;
   const response = {
     ...safeConfig,
     IS_DEFAULT_PASSWORD: ADMIN_PASSWORD === 'password'

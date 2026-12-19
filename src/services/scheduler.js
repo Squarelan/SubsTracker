@@ -1,3 +1,4 @@
+import { scopedData } from '../data/restore-store.js';
 // 注：本文件暂不启用 // @ts-check，因 lunar 库返回类型分支较多，类型清理推迟到后续 Task。
 /**
  * 定时任务调度器
@@ -105,6 +106,7 @@ export async function checkExpiringSubscriptions(env, opts = {}) {
   try {
     const deliveryJobs = createDeliveryJobsRepository(env);
     const config = await getConfig(env);
+    env = scopedData(env, config);
     const timezone = config.TIMEZONE || 'UTC';
     const now = getNowInTimezone(timezone);
     const nowMinuteStr = String(now.parts.minute).padStart(2, '0');

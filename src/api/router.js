@@ -1,3 +1,4 @@
+import { scopedData } from '../data/restore-store.js';
 import { handleLogin, handleLogout, getUserFromRequest } from './handlers/auth.js';
 import { handleGetConfig, handleUpdateConfig } from './handlers/config.js';
 import { handleDashboardStats } from './handlers/dashboard.js';
@@ -13,6 +14,7 @@ async function handleApiRequest(request, env) {
   const method = request.method;
 
   const config = await getConfig(env);
+  env = scopedData(env, config);
 
   if (path === '/login' && method === 'POST') {
     return handleLogin(request, env);

@@ -156,7 +156,7 @@ async function getAllSubscriptions(env) {
     );
   } catch (error) {
     console.error('[subscriptions] 读取列表失败:', error);
-    return [];
+    throw new Error('订阅数据或恢复快照暂不可用，请稍后再试');
   }
 }
 

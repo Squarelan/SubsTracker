@@ -1,4 +1,5 @@
 // @ts-check
+import { dataStore } from './restore-store.js';
 /**
  * 提醒规则仓库
  *
@@ -145,7 +146,7 @@ export function normalizeRule(raw) {
  * @returns {Promise<ReminderRule[] | null>}
  */
 export async function listForSubscriptionRaw(env, subId) {
-  const raw = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + subId);
+  const raw = await (await dataStore(env)).get(KEY_PREFIX + subId);
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -177,7 +178,7 @@ export async function listForSubscription(env, subId) {
  */
 export async function replaceForSubscription(env, subId, rules) {
   const safe = Array.isArray(rules) ? rules.map(normalizeRule) : [];
-  await env.SUBSCRIPTIONS_KV.put(KEY_PREFIX + subId, JSON.stringify(safe));
+  await (await dataStore(env)).put(KEY_PREFIX + subId, JSON.stringify(safe));
 }
 
 /**
@@ -255,7 +256,7 @@ export async function acknowledgeRule(env, subId, ruleId) {
  * @param {string} subId
  */
 export async function clearForSubscription(env, subId) {
-  await env.SUBSCRIPTIONS_KV.delete(KEY_PREFIX + subId);
+  await (await dataStore(env)).delete(KEY_PREFIX + subId);
 }
 
 /**

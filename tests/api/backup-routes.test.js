@@ -181,6 +181,16 @@ describe('POST /api/restore', () => {
     expect(all[0].id).toBe('only');
     const oldRules = await remindersRepo.listForSubscription(env, 'old');
     expect(oldRules).toHaveLength(0);
+    await subRepo.save(env, { ...all[0], name: 'edited' });
+    await remindersRepo.replaceForSubscription(env, 'only', []);
+    const exported = await app.request('/api/backup', { headers: { Cookie: cookie } }, env);
+    expect(exported.status).toBe(200);
+    const result = await exported.json();
+    expect(result.subscriptions[0].name).toBe('edited');
+    expect(result.reminderRules.only).toEqual([]);
+    expect(result.config).not.toHaveProperty('_restore');
+    const config = await app.request('/api/config', { headers: { Cookie: cookie } }, env);
+    expect(await config.json()).not.toHaveProperty('_restore');
   });
 
   it('非法备份 → 400（格式错 / 含斜杠 ID / 重复 ID）', async () => {

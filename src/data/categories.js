@@ -1,4 +1,4 @@
-import { getKVJson, putKVJson } from './kv.js';
+import { dataStore } from './restore-store.js';
 
 const KEY = 'categories';
 
@@ -7,7 +7,8 @@ const KEY = 'categories';
  * @returns {Promise<string[]>}
  */
 export async function getCategories(env) {
-  return (await getKVJson(env, KEY)) || [];
+  const raw = await (await dataStore(env)).get(KEY);
+  return raw === null ? [] : JSON.parse(raw);
 }
 
 /**
@@ -21,6 +22,6 @@ export async function addCategory(env, category) {
   if (!list.includes(trimmed)) {
     list.push(trimmed);
     list.sort();
-    await putKVJson(env, KEY, list);
+    await (await dataStore(env)).put(KEY, JSON.stringify(list));
   }
 }
