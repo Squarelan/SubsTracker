@@ -1,4 +1,5 @@
 // @ts-check
+import { readKvBatch } from './kv.js';
 /**
  * 提醒规则仓库
  *
@@ -154,6 +155,38 @@ export async function listForSubscriptionRaw(env, subId) {
   } catch {
     return null;
   }
+}
+
+/**
+ * 批量读取多个订阅的提醒规则（区分缺失 null 与显式静音 []）。
+ *
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {string[]} subIds
+ * @returns {Promise<Map<string, ReminderRule[] | null>>}
+ */
+export async function listManyForSubscriptionsRaw(env, subIds) {
+  /** @type {Map<string, ReminderRule[] | null>} */
+  const result = new Map();
+  if (!Array.isArray(subIds) || subIds.length === 0) return result;
+  const uniqueIds = [...new Set(subIds.filter((id) => typeof id === 'string' && id))];
+  const rawMap = await readKvBatch(
+    env.SUBSCRIPTIONS_KV,
+    uniqueIds.map((id) => KEY_PREFIX + id)
+  );
+  for (const id of uniqueIds) {
+    const raw = rawMap.get(KEY_PREFIX + id) ?? null;
+    if (raw === null) {
+      result.set(id, null);
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      result.set(id, Array.isArray(parsed) ? parsed.map(normalizeRule) : null);
+    } catch {
+      result.set(id, null);
+    }
+  }
+  return result;
 }
 
 /**

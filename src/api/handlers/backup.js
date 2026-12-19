@@ -93,15 +93,20 @@ export async function handleExportBackup(request, env) {
     const categories = await getCategories(env);
     const subscriptions = await subRepo.listAll(env);
 
+    const rawRulesMap = await remindersRepo.listManyForSubscriptionsRaw(
+      env,
+      subscriptions.map((sub) => sub && sub.id).filter(Boolean)
+    );
+
     /** @type {Record<string, any[]>} */
-    const reminderRules = {};
+    const reminderRules = Object.create(null);
     for (const sub of subscriptions) {
       if (!sub || !sub.id) continue;
-      let rules = await remindersRepo.listForSubscription(env, sub.id);
-      if (rules.length === 0) {
-        rules = [remindersRepo.legacyFieldToRule(sub)];
-      }
-      reminderRules[sub.id] = rules;
+      const rawRules = rawRulesMap.has(sub.id) ? rawRulesMap.get(sub.id) : null;
+      // 显式空数组 [] 表示用户主动静音，导出时原样保留；仅键缺失时回退 legacy 规则
+      reminderRules[sub.id] = rawRules !== null
+        ? rawRules
+        : [remindersRepo.legacyFieldToRule(sub)];
     }
 
     // 导出体不附带运行时附加字段
@@ -157,6 +162,9 @@ function validateSubscriptionEntry(sub, index) {
   if (typeof sub.id !== 'string' || !sub.id.trim() || /[/\\\s]/.test(sub.id)) {
     return `subscriptions[${index}] 缺少有效 id`;
   }
+  if (new TextEncoder().encode(sub.id).length > 450) {
+    return `subscriptions[${index}] 的 id 过长`;
+  }
   if (typeof sub.name !== 'string' || !sub.name.trim()) {
     return `subscriptions[${index}] 缺少 name`;
   }
@@ -206,8 +214,27 @@ function validateBackup(raw) {
     }
     seenIds.add(raw.subscriptions[i].id);
   }
-  if (raw.reminderRules != null && typeof raw.reminderRules !== 'object') {
-    return { ok: false, message: 'reminderRules 必须是对象' };
+  if (raw.config != null && (typeof raw.config !== 'object' || Array.isArray(raw.config))) {
+    return { ok: false, message: '备份配置必须是对象' };
+  }
+  const isValidRuleList = (list) =>
+    Array.isArray(list) && list.every((r) => r && typeof r === 'object' && !Array.isArray(r));
+  if (
+    raw.reminderRules != null &&
+    (typeof raw.reminderRules !== 'object' ||
+      Array.isArray(raw.reminderRules) ||
+      !Object.values(raw.reminderRules).every(isValidRuleList))
+  ) {
+    return { ok: false, message: 'reminderRules 必须是按订阅 ID 分组的规则数组' };
+  }
+  if (raw.subscriptions.some((s) => s.reminderRules != null && !isValidRuleList(s.reminderRules))) {
+    return { ok: false, message: '订阅内的提醒规则格式错误' };
+  }
+  if (
+    raw.categories != null &&
+    (!Array.isArray(raw.categories) || raw.categories.some((c) => typeof c !== 'string'))
+  ) {
+    return { ok: false, message: '分类必须是字符串数组' };
   }
   return { ok: true, backup: raw };
 }
@@ -295,7 +322,11 @@ export async function handleImportBackup(request, env) {
 
     let body;
     try {
-      body = await request.json();
+      const text = await request.text();
+      if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) {
+        return json({ success: false, message: `备份过大，上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB` }, 400);
+      }
+      body = JSON.parse(text);
     } catch {
       return json({ success: false, message: '请求体不是合法 JSON' }, 400);
     }
@@ -348,8 +379,18 @@ export async function handleImportBackup(request, env) {
       return rest;
     });
 
-    const oldIdsBeforeReplace = mode === 'replace' ? await subRepo.listIds(env) : [];
+    const existingIds = await subRepo.listIds(env);
+    const oldIdsBeforeReplace = mode === 'replace' ? existingIds : [];
     const incomingIdSet = new Set(subsToWrite.map((s) => s.id));
+    if (mode === 'merge') {
+      const mergedIds = new Set([...existingIds, ...incomingIdSet]);
+      if (mergedIds.size > MAX_IMPORT_SUBSCRIPTIONS) {
+        return json(
+          { success: false, message: `合并后订阅数量超过上限 (${MAX_IMPORT_SUBSCRIPTIONS})` },
+          400
+        );
+      }
+    }
 
     if (mode === 'replace') {
       await subRepo.replaceAll(env, subsToWrite);

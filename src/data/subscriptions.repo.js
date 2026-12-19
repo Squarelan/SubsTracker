@@ -1,4 +1,5 @@
 // @ts-check
+import { readKvBatch } from './kv.js';
 /**
  * 订阅仓库
  *
@@ -30,13 +31,17 @@ const KEY_PREFIX = 'sub:';
  */
 export async function listIds(env) {
   const raw = await env.SUBSCRIPTIONS_KV.get(KEY_INDEX);
-  if (!raw) return [];
+  if (raw === null) return [];
+  let parsed;
   try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    parsed = JSON.parse(raw);
   } catch {
-    return [];
+    throw new Error('订阅索引损坏，已停止操作');
   }
+  if (!Array.isArray(parsed) || parsed.some((x) => typeof x !== 'string' || !x)) {
+    throw new Error('订阅索引无效，已停止操作');
+  }
+  return parsed;
 }
 
 /**
@@ -89,9 +94,21 @@ export async function getById(env, id) {
 export async function listAll(env) {
   const ids = await listIds(env);
   if (ids.length === 0) return [];
-  const items = await Promise.all(ids.map((id) => getById(env, id)));
-  // @ts-ignore — 过滤 null
-  return items.filter((it) => it != null);
+  const keys = ids.map((id) => KEY_PREFIX + id);
+  const rawMap = await readKvBatch(env.SUBSCRIPTIONS_KV, keys);
+  /** @type {Object[]} */
+  const items = [];
+  for (const id of ids) {
+    const raw = rawMap.get(KEY_PREFIX + id);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed != null) items.push(parsed);
+    } catch (err) {
+      console.error('[sub-repo] 反序列化失败:', id, err);
+    }
+  }
+  return items;
 }
 
 /**

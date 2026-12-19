@@ -141,22 +141,24 @@ function parseOptionalAmount(raw) {
  */
 async function getAllSubscriptions(env) {
   try {
-    const { listForSubscriptionRaw, formatRulesSummary, legacyFieldToRule } = await import('./reminders.repo.js');
+    const { listManyForSubscriptionsRaw, formatRulesSummary, legacyFieldToRule } = await import('./reminders.repo.js');
     const subs = await subRepo.listAll(env);
-    return Promise.all(
-      subs.map(async (sub) => {
-        const rawRules = await listForSubscriptionRaw(env, sub.id);
-        const rules = rawRules !== null ? rawRules : [legacyFieldToRule(sub)];
-        return {
-          ...sub,
-          reminderRules: rules,
-          reminderRulesSummary: formatRulesSummary(rules)
-        };
-      })
+    const rulesMap = await listManyForSubscriptionsRaw(
+      env,
+      subs.map((sub) => sub && sub.id).filter(Boolean)
     );
+    return subs.map((sub) => {
+      const rawRules = rulesMap.has(sub.id) ? rulesMap.get(sub.id) : null;
+      const rules = rawRules !== null ? rawRules : [legacyFieldToRule(sub)];
+      return {
+        ...sub,
+        reminderRules: rules,
+        reminderRulesSummary: formatRulesSummary(rules)
+      };
+    });
   } catch (error) {
     console.error('[subscriptions] 读取列表失败:', error);
-    return [];
+    throw new Error('订阅数据暂不可用，请稍后重试');
   }
 }
 

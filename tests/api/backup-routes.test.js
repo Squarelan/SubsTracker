@@ -212,5 +212,100 @@ describe('POST /api/restore', () => {
       env
     );
     expect(slashRes.status).toBe(400);
+
+    const invalidPatches = [
+      { config: [] },
+      { reminderRules: [] },
+      { reminderRules: { ok1: 'not-array' } },
+      { categories: 'not-array' },
+      { categories: [123] },
+      { subscriptions: [{ id: 'a'.repeat(451), name: 'Long', expiryDate: '2026-12-01T00:00:00.000Z' }] }
+    ];
+    for (const patch of invalidPatches) {
+      const r = await app.request(
+        '/api/restore',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({
+            backup: {
+              format: 'substracker-backup',
+              version: 1,
+              subscriptions: [{ id: 'ok1', name: 'OK', expiryDate: '2026-12-01T00:00:00.000Z' }],
+              ...patch
+            }
+          })
+        },
+        env
+      );
+      expect(r.status).toBe(400);
+    }
+  });
+
+  it('导出与恢复保留显式静音的空提醒规则数组 []，不回退默认提醒', async () => {
+    const cookie = await loginCookie();
+    await subRepo.save(env, {
+      id: 'muted-1',
+      name: 'Muted Sub',
+      expiryDate: '2026-12-01T00:00:00.000Z',
+      isActive: true,
+      reminderUnit: 'day',
+      reminderValue: 7
+    });
+    await remindersRepo.replaceForSubscription(env, 'muted-1', []);
+
+    const exportRes = await app.request('/api/backup', { headers: { Cookie: cookie } }, env);
+    expect(exportRes.status).toBe(200);
+    const exported = await exportRes.json();
+    expect(exported.reminderRules['muted-1']).toEqual([]);
+
+    const restoreRes = await app.request(
+      '/api/restore',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ backup: exported, mode: 'replace' })
+      },
+      env
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(await remindersRepo.listForSubscriptionRaw(env, 'muted-1')).toEqual([]);
+  });
+
+  it('sub_index 损坏时 fail-closed 报错，不伪装为空库', async () => {
+    const cookie = await loginCookie();
+    await env.SUBSCRIPTIONS_KV.put('sub_index', '{bad-json');
+
+    await expect(subRepo.listIds(env)).rejects.toThrow('订阅索引');
+    const subsRes = await app.request('/api/subscriptions', { headers: { Cookie: cookie } }, env);
+    expect(subsRes.status).toBe(500);
+    const exportRes = await app.request('/api/backup', { headers: { Cookie: cookie } }, env);
+    expect(exportRes.status).toBe(500);
+  });
+
+  it('大批量订阅导出使用批量 KV 读取，避免 N+1 子请求', async () => {
+    const map = new Map();
+    const ids = Array.from({ length: 120 }, (_, i) => `sub-${i}`);
+    map.set('sub_index', JSON.stringify(ids));
+    for (const id of ids) {
+      map.set(`sub:${id}`, JSON.stringify({ id, name: id, expiryDate: '2027-01-01T00:00:00.000Z', isActive: true }));
+      map.set(`reminder_rules:${id}`, JSON.stringify([{ type: 'before_expiry', value: 3, unit: 'days' }]));
+    }
+    let getCalls = 0;
+    const mockEnv = {
+      SUBSCRIPTIONS_KV: {
+        async get(k) {
+          getCalls++;
+          if (Array.isArray(k)) return new Map(k.map((x) => [x, map.get(x) ?? null]));
+          return map.get(k) ?? null;
+        }
+      }
+    };
+    const subs = await subRepo.listAll(mockEnv);
+    const rules = await remindersRepo.listManyForSubscriptionsRaw(mockEnv, ids);
+    expect(subs).toHaveLength(120);
+    expect(rules.size).toBe(120);
+    // 1 次 sub_index + 2 批 sub:* + 2 批 reminder_rules:* = 5 次 KV get
+    expect(getCalls).toBe(5);
   });
 });
