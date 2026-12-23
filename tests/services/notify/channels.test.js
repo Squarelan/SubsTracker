@@ -205,7 +205,7 @@ describe('其它渠道 happy path', () => {
   });
 });
 
-describe('emailChannel DStatus HTML 模板', () => {
+describe('emailChannel 扁平极简 HTML 模板', () => {
   it('结构化渲染订阅卡片、去除 ** 并安全转义 HTML', async () => {
     const captured = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {

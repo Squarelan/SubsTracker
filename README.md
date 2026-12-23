@@ -1,6 +1,6 @@
 # SubsTracker — 订阅管理与到期提醒系统
 
-基于 **Cloudflare Workers + KV + Durable Objects** 的轻量级个人订阅管理与到期提醒系统。在网页端集中管理订阅周期、多规则提醒与账单支出，到点通过 Telegram / 邮件 / Bark / 企业微信 / ntfy 等 **11 种渠道** 推送，并自带发送与调度日志方便排查。
+基于 **Cloudflare Workers + KV + Durable Objects** 的轻量级个人订阅管理与到期提醒系统。在网页端集中管理订阅周期、多规则提醒与账单支出，到点通过 Telegram / 邮件 / Bark / 企业微信 / ntfy 等 **11 种渠道** 推送，内置发送/调度日志排查，并原生提供 **Streamable HTTP MCP（`/mcp`）** 接口供 AI Agent 直接对话管理。
 
 **适合**：个人自托管、会员 / 域名 / VPS / 保号卡到期提醒与支出追踪。  
 **不适合**：多用户协作、复杂企业审批流。
@@ -16,9 +16,10 @@
 5. [日常怎么用](#-日常怎么用)
 6. [通知到底怎么工作](#-通知到底怎么工作重点必读)
 7. [功能一览](#-功能一览)
-8. [常见问题 FAQ](#-常见问题-faq)
-9. [升级 / 开发 / 第三方 API](#-升级--开发--第三方-api)
-10. [安全提醒](#-安全提醒)
+8. [AI Agent / MCP 接入](#-ai-agent--mcp-接入)
+9. [常见问题 FAQ](#-常见问题-faq)
+10. [升级 / 开发 / 第三方 API](#-升级--开发--第三方-api)
+11. [安全提醒](#-安全提醒)
 
 ---
 
@@ -162,7 +163,7 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 
 ### 订阅列表与主题外观
 
-- **统一 DStatus 界面**：支持 **5 套主题预设**（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）、日间 / 夜间 / 跟随系统切换、可开关毛玻璃导航栏与底栏；移动端采用抽屉菜单（含实时走秒时钟）与扁平单层信息卡片。
+- **极简多主题界面**：支持 **5 套主题预设**（Vercel 纯黑 / 石墨深灰 / 经典蓝黑 / 暖黑 / 冷黑）、日间 / 夜间 / 跟随系统切换、可开关毛玻璃导航栏与底栏、自定义背景壁纸与磨砂玻璃卡片；移动端采用抽屉菜单（含实时走秒时钟）与扁平单层信息卡片。
 - **行内操作按钮**（语义配色一目了然）：
 
 | 操作 | 说明 |
@@ -265,7 +266,7 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 
 ### 订阅与界面
 
-- DStatus 风格全站 UI（5 套主题预设、日/夜/跟随系统、毛玻璃导航、移动端卡片与抽屉菜单）
+- 极简多主题全站 UI（5 套主题预设、日/夜/跟随系统、毛玻璃导航、自定义壁纸与磨砂卡片、移动端卡片与抽屉菜单）
 - 30 天持久化 Cookie 登录 + 剩余不足 15 天自动滑动续期，手机端无需反复重新登录
 - 增删改查、启用/停用、克隆、多维筛选
 - 多规则提醒（期内每天 / 仅该天 / 当天 / 逾期重复）+ 自定义多规则模版（云端同步）
@@ -277,7 +278,7 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 
 Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotify · Server酱 · PushPlus · ntfy · WPUSH
 
-- 邮件通知采用无硬编码底色的半透明中性色 DStatus 卡片，自动跟随 QQ 邮箱 / Apple Mail / Outlook / Gmail 的白天与黑夜模式
+- 邮件通知采用无硬编码底色的半透明中性色扁平卡片，自动跟随 QQ 邮箱 / Apple Mail / Outlook / Gmail 的白天与黑夜模式
 - Telegram 自动将 `**加粗**` 渲染为 MarkdownV2 富文本
 
 ### 财务与可观测
@@ -286,6 +287,58 @@ Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotif
 - 9 种常用货币（CNY / USD / HKD / TWD / JPY / EUR / GBP / KRW / TRY）+ 双源实时汇率自动折合 CNY
 - `/admin/notify-logs`：发送成功/失败明细
 - `/debug`：时区与通知窗口诊断（需登录）
+
+- 原生 Streamable HTTP `/mcp` 端点（14 个管理工具，Bearer Token 常量时间鉴权，与现有业务层与 DO 协调器进程内直连）
+
+---
+
+## 🤖 AI Agent / MCP 接入
+
+系统内置零依赖 **Streamable HTTP MCP 服务端**（挂载路径 `/mcp`，兼容 MCP `2025-03-26` / `2024-11-05`），可直接接入 Claude Code、Codex、Antigravity、Hermes、Operit 等支持远程 HTTP MCP 的 AI 客户端。
+
+### 1. 配置 Worker Secret
+
+`/mcp` 默认 **Fail-closed**（未配置密钥时返回 `503`，绝不裸奔开放）。在 Cloudflare Worker Secrets 中设置随机 `MCP_API_TOKEN` 即可启用：
+
+```bash
+npx wrangler secret put MCP_API_TOKEN
+```
+
+> `wrangler.toml` 已开启 `keep_vars = true`，后续重新部署不会覆盖该 Secret。
+
+### 2. 客户端配置示例
+
+```json
+{
+  "mcpServers": {
+    "substracker": {
+      "url": "https://你的域名/mcp",
+      "headers": {
+        "Authorization": "Bearer 你的MCP_API_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### 3. 已提供的 14 个工具
+
+| 分类 | 工具名 | 说明 |
+|------|--------|------|
+| **查询统计** | `sub_dashboard` | 仪表盘总览（月/年支出、活跃与 7 天内到期数、分类统计、调度状态） |
+| | `sub_list` | 列出/搜索/筛选订阅（关键词、分类、状态、未来 N 天到期、排序，含 `daysRemaining`） |
+| | `sub_get` | 按 `id` 或 `name` 查看单条订阅详情、提醒规则、下次提醒时间与支付记录 |
+| | `sub_categories` | 查看或新增订阅分类 |
+| **增删改续** | `sub_create` | 创建订阅（未传规则时自动套用 `7/3/1/当天` 预设） |
+| | `sub_update` | 局部更新订阅（仅传需修改的字段即可，其余自动保留原值） |
+| | `sub_renew` | 手动续费（按周期顺延到期日并写入支付历史） |
+| | `sub_toggle` | 启用或停用指定订阅 |
+| | `sub_delete` | 删除订阅并联动清理提醒规则 |
+| **提醒运维** | `sub_reminders_manage` | 管理多档位提醒规则（`list` / `add` / `update` / `delete` / `replace` / `apply_preset` / `acknowledge`） |
+| | `sub_test_notify` | 对单条订阅或指定通知渠道触发测试推送 |
+| | `sub_logs` | 查询通知发送日志（`notification`）或定时调度日志（`scheduler`） |
+| | `sub_config_get` | 查看脱敏后的系统配置（绝不返回密码或渠道密钥） |
+| | `sub_backup_export` | 导出完整 JSON 备份（强制不含密钥与密码） |
 
 ---
 
@@ -384,8 +437,8 @@ src/
 ├── core/              # 时间、农历、双源汇率与货币、JWT
 ├── data/              # KV 仓储、配置、提醒规则、迁移
 ├── services/          # 调度器、DO 协调器、11 种通知渠道
-├── api/               # 路由与 handler（含备份恢复）
-└── views/             # DStatus 主题与管理端页面
+├── api/               # 路由与 handler（含原生 /mcp 与备份恢复）
+└── views/             # 主题样式与管理端页面
 public/                # 静态资源
 scripts/               # KV 初始化与安全部署脚本
 tests/                 # Vitest + workerd + Node 测试套件

@@ -2,7 +2,7 @@
 <meta name="color-scheme" id="metaColorScheme" content="dark light">
 <meta name="theme-color" id="metaThemeColor" content="#000000">
 <style>
-  /* === 1:1 DStatus Design System Tokens === */
+  /* === Design System Tokens === */
   :root {
     --ds-accent: #3b82f6;
     --ds-surface: #ffffff;
@@ -187,7 +187,7 @@
     color: var(--text-color);
   }
 
-  /* === 1:1 DStatus Fixed Frosted Topbar === */
+  /* === Fixed Frosted Topbar === */
   .ds-nav {
     position: fixed; top: 0; left: 0; right: 0; z-index: 40;
     height: 4rem; max-width: 100vw;
@@ -278,7 +278,7 @@
     color: var(--danger) !important;
   }
 
-  /* === 1:1 DStatus Footer === */
+  /* === Footer === */
   .ds-footer {
     margin-top: auto;
     border-top: 1px solid var(--border-color);
@@ -295,7 +295,7 @@
     .ds-footer-in { padding-inline: .75rem; }
   }
 
-  /* === DStatus Theme Dropdown & Mobile/Tablet Collapsible Sheet === */
+  /* === Theme Dropdown & Mobile/Tablet Collapsible Sheet === */
   .ds-theme-wrap { position: relative; display: inline-flex; align-items: center; }
   .ds-nav-link--theme {
     color: color-mix(in srgb, var(--accent-color) 54%, var(--secondary-text-color)) !important;
@@ -537,7 +537,7 @@
     font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--tertiary-text-color);
   }
 
-  /* === DStatus Surface & Component Harmonization (Light & Dark) === */
+  /* === Surface & Component Harmonization (Light & Dark) === */
   .bg-white {
     background-color: var(--card-bg-color) !important;
     color: var(--text-color);
@@ -594,7 +594,7 @@
     box-shadow: var(--shadow-md) !important;
   }
 
-  /* 表单控件统一为 DStatus 极简风格 */
+  /* 表单控件统一极简风格 */
   input[type="text"], input[type="password"], input[type="number"],
   input[type="email"], input[type="url"], input[type="date"],
   select, textarea {
@@ -621,7 +621,7 @@
   select option { background-color: var(--card-bg-color); color: var(--text-color); }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--accent-color); }
 
-  /* 表格 DStatus 化 */
+  /* 表格极简样式 */
   thead, thead.bg-gray-50 {
     background-color: var(--fill-1) !important;
     box-shadow: inset 0 -1px 0 var(--border-color);
@@ -696,7 +696,7 @@
   }
   html.dark .loading-skeleton { background: linear-gradient(90deg, var(--fill-1) 25%, var(--fill-2) 50%, var(--fill-1) 75%); }
 
-  /* === DStatus 风格统一按钮 === */
+  /* === 极简风格统一按钮 === */
   .btn-primary, .btn-secondary, .btn-success, .btn-warning, .btn-danger, .btn-info, .btn-clone, .btn-history {
     display: inline-flex;
     align-items: center;
@@ -769,7 +769,7 @@
   html.dark .btn-clone   { --btn-c: #2dd4bf; }
   html.dark .btn-history { --btn-c: #a78bfa; }
 
-  /* === DStatus 列表状态胶囊、标签与极简操作按钮 === */
+  /* === 列表状态胶囊、标签与极简操作按钮 === */
   .ds-pill {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 3px 9px; border-radius: 9999px;
@@ -836,7 +836,7 @@
       padding-top: 1.15rem !important;
       padding-bottom: 2rem !important;
     }
-    /* 移动端订阅列表：彻底无外层框，直接平铺单层 DStatus 卡片 */
+    /* 移动端订阅列表：彻底无外层框，直接平铺单层极简卡片 */
     .ds-list-shell,
     .table-container {
       background: transparent !important;

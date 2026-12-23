@@ -30,7 +30,7 @@ function renderInlineBold(s) {
 }
 
 /**
- * 将通知正文解析为扁平单层 DStatus 邮件区块（无嵌套卡片），兼容多订阅聚合、单条测试及纯文本消息。
+ * 将通知正文解析为扁平单层极简邮件区块（无嵌套卡片），兼容多订阅聚合、单条测试及纯文本消息。
  * 所有背景与文字颜色均放在 <style> 类中（不写行内 background-color / color），
  * 以确保 QQ 邮箱 iOS / Android 等客户端能够原生自动识别白天与黑夜模式。
  * @param {string} content
@@ -108,11 +108,11 @@ function renderContentBlocks(content) {
 }
 
 /**
- * 构造扁平单层 DStatus 风格 HTML 邮件模板（无容器套容器）。
+ * 构造扁平单层极简风格 HTML 邮件模板（无容器套容器）。
  * 采用「无硬编码黑白底色 + 半透明中性色 rgba 叠加 + 继承客户端原生文字色」方案：
  * - 不在 body/卡片上写死 #ffffff 或 #000000，也不写 color-scheme / prefers-color-scheme 与客户端抢控制权；
  * - 客户端切白天模式（白底黑字）时自然呈现浅灰卡片 + 细边 + 深色文字；
- * - 客户端切黑夜模式（如 QQ 邮箱 iOS 纯黑底白字）时自然叠加成 #0a0a0a DStatus 暗色卡片 + 细边 + 浅色文字。
+ * - 客户端切黑夜模式（如 QQ 邮箱 iOS 纯黑底白字）时自然叠加成 #0a0a0a 暗色卡片 + 细边 + 浅色文字。
  * @param {string} title
  * @param {string} content
  * @param {string} timezone
