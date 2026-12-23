@@ -296,15 +296,12 @@ Telegram · NotifyX · Webhook · 企业微信 · Resend 邮件 · Bark · Gotif
 
 系统内置零依赖 **Streamable HTTP MCP 服务端**（挂载路径 `/mcp`，兼容 MCP `2025-03-26` / `2024-11-05`），可直接接入 Claude Code、Codex、Antigravity、Hermes、Operit 等支持远程 HTTP MCP 的 AI 客户端。
 
-### 1. 配置 Worker Secret
+### 1. 配置 MCP 令牌
 
-`/mcp` 默认 **Fail-closed**（未配置密钥时返回 `503`，绝不裸奔开放）。在 Cloudflare Worker Secrets 中设置随机 `MCP_API_TOKEN` 即可启用：
+`/mcp` 默认 **Fail-closed**（未配置密钥或关闭开关时返回 `503`，绝不裸奔开放），支持两种方式配置令牌：
 
-```bash
-npx wrangler secret put MCP_API_TOKEN
-```
-
-> `wrangler.toml` 已开启 `keep_vars = true`，后续重新部署不会覆盖该 Secret。
+- **方式一（推荐 · 网页后台一键配置）**：登录后台 → **系统配置** → **AI Agent / MCP 接入** → 开启「启用 MCP 服务」→ 点击 **「生成令牌」** → 点击 **「复制配置 JSON」** → **保存配置** 即可生效。
+- **方式二（Cloudflare Worker Secret 兜底）**：命令行执行 `npx wrangler secret put MCP_API_TOKEN`（网页端令牌优先，清空网页端令牌后自动回退到 Worker Secret；`wrangler.toml` 已开启 `keep_vars = true`，重新部署不会覆盖）。
 
 ### 2. 客户端配置示例
 

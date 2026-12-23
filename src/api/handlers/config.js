@@ -19,6 +19,7 @@ const SECRET_FIELDS = [
   'RESEND_API_KEY',
   'BARK_DEVICE_KEY',
   'THIRD_PARTY_API_TOKEN',
+  'MCP_API_TOKEN',
   'GOTIFY_APP_TOKEN',
   'SERVERCHAN_SENDKEY',
   'PUSHPLUS_TOKEN',
@@ -81,7 +82,9 @@ function pickRawString(incoming, existing, key, fallback = '') {
 
 async function handleGetConfig(env) {
   const config = await getConfig(env);
-  return new Response(JSON.stringify(buildSafeConfig(config)), {
+  const safe = buildSafeConfig(config);
+  safe.MCP_ENV_TOKEN_CONFIGURED = isConfiguredSecret(env?.MCP_API_TOKEN);
+  return new Response(JSON.stringify(safe), {
     headers: { 'Content-Type': 'application/json' }
   });
 }
@@ -174,6 +177,8 @@ async function handleUpdateConfig(request, env) {
           : (config.ENABLED_NOTIFIERS || ['notifyx']),
         TIMEZONE: nextTimezone,
         THIRD_PARTY_API_TOKEN: mergeSecretField(config, newConfig, 'THIRD_PARTY_API_TOKEN', clearSecretFields),
+        MCP_ENABLED: newConfig.MCP_ENABLED !== undefined ? newConfig.MCP_ENABLED === true : config.MCP_ENABLED !== false,
+        MCP_API_TOKEN: mergeSecretField(config, newConfig, 'MCP_API_TOKEN', clearSecretFields),
         DEBUG_LOGS: newConfig.DEBUG_LOGS !== undefined ? newConfig.DEBUG_LOGS === true : config.DEBUG_LOGS === true,
         PAYMENT_HISTORY_LIMIT: paymentHistoryLimit
       };

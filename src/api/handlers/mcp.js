@@ -93,14 +93,25 @@ function rpcResult(id, result) {
 
 /**
  * @param {Request} request
- * @param {{ MCP_API_TOKEN?: string }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string }} env
  * @returns {Promise<Response | null>}
  */
 async function authenticateMcpRequest(request, env) {
-  const expected = typeof env?.MCP_API_TOKEN === 'string' ? env.MCP_API_TOKEN.trim() : '';
+  const config = await getConfig(env);
+  if (config && config.MCP_ENABLED === false) {
+    return jsonResponse(
+      rpcError(null, -32001, 'MCP 服务已在系统配置中关闭'),
+      503
+    );
+  }
+
+  // 优先使用后台系统配置保存的 MCP_API_TOKEN，其次回退 Cloudflare Worker Secret
+  const cfgToken = typeof config?.MCP_API_TOKEN === 'string' ? config.MCP_API_TOKEN.trim() : '';
+  const envToken = typeof env?.MCP_API_TOKEN === 'string' ? env.MCP_API_TOKEN.trim() : '';
+  const expected = cfgToken || envToken;
   if (!expected) {
     return jsonResponse(
-      rpcError(null, -32001, 'MCP 服务未启用：请先在 Cloudflare Worker Secrets 中配置 MCP_API_TOKEN'),
+      rpcError(null, -32001, 'MCP 服务未启用：请在系统配置中生成 MCP 令牌，或配置 Worker Secret MCP_API_TOKEN'),
       503
     );
   }

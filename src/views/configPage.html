@@ -734,6 +734,56 @@
           </div>
         </div>
 
+        <div class="border-b pb-6" id="mcpConfigSection">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-lg font-medium text-gray-900">AI Agent / MCP 接入</h3>
+              <p class="text-xs text-gray-500 mt-1">内置 Streamable HTTP MCP 服务端（<code>/mcp</code>），支持 Claude、Codex、Antigravity、Hermes 等客户端通过 Bearer Token 管理订阅</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer select-none">
+              <input type="checkbox" id="mcpEnabled" checked class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+              <span class="ml-2 text-sm font-medium text-gray-700">启用 MCP 服务</span>
+            </label>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label for="mcpEndpointUrl" class="block text-sm font-medium text-gray-700">MCP 端点地址</label>
+              <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <input type="text" id="mcpEndpointUrl" readonly
+                  class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 bg-gray-50 font-mono text-xs sm:text-sm">
+                <button type="button" id="copyMcpEndpoint" class="btn-secondary px-3 py-2 text-xs whitespace-nowrap">
+                  <i class="fas fa-copy mr-1"></i>复制地址
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="mcpApiToken" class="block text-sm font-medium text-gray-700">MCP 访问令牌（Bearer Token）</label>
+              <div class="mt-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <input type="text" id="mcpApiToken" autocomplete="new-password" placeholder="留空表示不修改；点击「生成令牌」或手动输入后保存生效"
+                  class="flex-1 border border-gray-300 rounded-md shadow-sm py-2 px-3 font-mono text-xs sm:text-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="generateMcpToken" class="btn-info px-3 py-2 text-xs whitespace-nowrap">
+                    <i class="fas fa-key mr-1"></i>生成令牌
+                  </button>
+                  <button type="button" id="copyMcpConfigJson" class="btn-secondary px-3 py-2 text-xs whitespace-nowrap">
+                    <i class="fas fa-code mr-1"></i>复制配置 JSON
+                  </button>
+                  <button type="button" id="clearMcpToken" class="btn-warning px-3 py-2 text-xs whitespace-nowrap">清空</button>
+                </div>
+              </div>
+              <p id="MCP_API_TOKENStatus" class="mt-1 text-xs text-gray-500"></p>
+              <p class="mt-1 text-xs text-gray-500">网页端配置的令牌优先于 Worker Secret；清空后若仍配置了 Worker Secret 将自动回退，均未配置或关闭开关时 <code>/mcp</code> 返回 503。</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-500 mb-1">客户端接入配置预览（生成新令牌时自动填入预览，保存后网页不再明文回显）</label>
+              <pre id="mcpConfigPreview" class="p-3 rounded-md border border-gray-200 bg-gray-50 text-xs font-mono overflow-x-auto leading-relaxed"></pre>
+            </div>
+          </div>
+        </div>
+
         <div class="flex justify-end">
           <button type="submit" class="btn-primary text-white px-6 py-2 rounded-md text-sm font-medium">
             <i class="fas fa-save mr-2"></i>保存配置
@@ -880,6 +930,12 @@
       setSecretStatus('RESEND_API_KEY', cfg.RESEND_API_KEY ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('BARK_DEVICE_KEY', cfg.BARK_DEVICE_KEY ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('THIRD_PARTY_API_TOKEN', cfg.THIRD_PARTY_API_TOKEN ? '已配置（已隐藏）' : '未配置');
+      setSecretStatus(
+        'MCP_API_TOKEN',
+        cfg.MCP_API_TOKEN
+          ? '已配置（网页端保存，已隐藏）'
+          : (window.MCP_ENV_TOKEN_CONFIGURED ? '已由 Worker Secret 兜底生效（网页端输入新值可覆盖）' : '未配置（点击「生成令牌」并保存即可启用）')
+      );
       setSecretStatus('GOTIFY_APP_TOKEN', cfg.GOTIFY_APP_TOKEN ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('NTFY_TOKEN', cfg.NTFY_TOKEN ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('SERVERCHAN_SENDKEY', cfg.SERVERCHAN_SENDKEY ? '已配置（已隐藏）' : '未配置');
@@ -962,6 +1018,8 @@
         document.getElementById('resendApiKey').value = '';
         document.getElementById('barkDeviceKey').value = '';
         document.getElementById('thirdPartyToken').value = '';
+        if (document.getElementById('mcpApiToken')) document.getElementById('mcpApiToken').value = '';
+        if (document.getElementById('mcpEnabled')) document.getElementById('mcpEnabled').checked = config.MCP_ENABLED !== false;
         document.getElementById('gotifyAppToken').value = '';
         if (document.getElementById('ntfyToken')) document.getElementById('ntfyToken').value = '';
         document.getElementById('serverchanSendKey').value = '';
@@ -977,6 +1035,7 @@
           RESEND_API_KEY: config.RESEND_API_KEY_CONFIGURED === true,
           BARK_DEVICE_KEY: config.BARK_DEVICE_KEY_CONFIGURED === true,
           THIRD_PARTY_API_TOKEN: config.THIRD_PARTY_API_TOKEN_CONFIGURED === true,
+          MCP_API_TOKEN: config.MCP_API_TOKEN_CONFIGURED === true,
           GOTIFY_APP_TOKEN: config.GOTIFY_APP_TOKEN_CONFIGURED === true,
           NTFY_TOKEN: config.NTFY_TOKEN_CONFIGURED === true,
           SERVERCHAN_SENDKEY: config.SERVERCHAN_SENDKEY_CONFIGURED === true,
@@ -984,7 +1043,9 @@
           WPUSH_APIKEY: config.WPUSH_APIKEY_CONFIGURED === true
         };
 
+        window.MCP_ENV_TOKEN_CONFIGURED = config.MCP_ENV_TOKEN_CONFIGURED === true;
         updateAllSecretStatus();
+        if (typeof window.__updateMcpPreview === 'function') window.__updateMcpPreview();
         document.getElementById('debugLogs').checked = config.DEBUG_LOGS === true;
         document.getElementById('paymentHistoryLimit').value = Number(config.PAYMENT_HISTORY_LIMIT) || 100;
         const notificationHoursInput = document.getElementById('notificationHours');
@@ -1196,6 +1257,8 @@
         RESEND_API_KEY: document.getElementById('resendApiKey').value.trim(),
         BARK_DEVICE_KEY: document.getElementById('barkDeviceKey').value.trim(),
         THIRD_PARTY_API_TOKEN: document.getElementById('thirdPartyToken').value.trim(),
+        MCP_ENABLED: !(document.getElementById('mcpEnabled') && document.getElementById('mcpEnabled').checked === false),
+        MCP_API_TOKEN: (document.getElementById('mcpApiToken') && document.getElementById('mcpApiToken').value.trim()) || '',
         GOTIFY_APP_TOKEN: document.getElementById('gotifyAppToken').value.trim(),
         SERVERCHAN_SENDKEY: document.getElementById('serverchanSendKey').value.trim(),
         PUSHPLUS_TOKEN: document.getElementById('pushplusToken').value.trim(),
@@ -1495,6 +1558,105 @@
       }
     });
 
+    function buildMcpClientConfigJson() {
+      const endpoint = (window.location && window.location.origin ? window.location.origin : 'https://your-domain') + '/mcp';
+      const tokenInput = document.getElementById('mcpApiToken');
+      const liveToken = tokenInput ? tokenInput.value.trim() : '';
+      const displayToken = liveToken || '<你的MCP_API_TOKEN>';
+      return JSON.stringify({
+        mcpServers: {
+          substracker: {
+            url: endpoint,
+            headers: {
+              Authorization: 'Bearer ' + displayToken
+            }
+          }
+        }
+      }, null, 2);
+    }
+
+    function updateMcpPreview() {
+      const endpointEl = document.getElementById('mcpEndpointUrl');
+      if (endpointEl && window.location && window.location.origin) {
+        endpointEl.value = window.location.origin + '/mcp';
+      }
+      const previewEl = document.getElementById('mcpConfigPreview');
+      if (previewEl) {
+        previewEl.textContent = buildMcpClientConfigJson();
+      }
+    }
+    window.__updateMcpPreview = updateMcpPreview;
+
+    async function copyPlainText(text, okMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast(okMsg, 'success');
+      } catch (err) {
+        console.error('复制失败:', err);
+        showToast('复制失败，请手动选中复制', 'error');
+      }
+    }
+
+    const generateMcpTokenBtn = document.getElementById('generateMcpToken');
+    if (generateMcpTokenBtn) {
+      generateMcpTokenBtn.addEventListener('click', () => {
+        try {
+          const bytes = new Uint8Array(32);
+          window.crypto.getRandomValues(bytes);
+          const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+          const input = document.getElementById('mcpApiToken');
+          const enabledEl = document.getElementById('mcpEnabled');
+          if (enabledEl) enabledEl.checked = true;
+          if (input) {
+            input.value = token;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          updateMcpPreview();
+          showToast('已生成 64 位 MCP 令牌，请点击「复制配置 JSON」并保存配置使其生效', 'info', 4500);
+        } catch (error) {
+          console.error('生成 MCP 令牌失败:', error);
+          showToast('生成令牌失败，请手动输入', 'error');
+        }
+      });
+    }
+
+    const copyMcpEndpointBtn = document.getElementById('copyMcpEndpoint');
+    if (copyMcpEndpointBtn) {
+      copyMcpEndpointBtn.addEventListener('click', () => {
+        const endpoint = (document.getElementById('mcpEndpointUrl') && document.getElementById('mcpEndpointUrl').value)
+          || ((window.location && window.location.origin ? window.location.origin : '') + '/mcp');
+        copyPlainText(endpoint, '已复制 MCP 端点地址');
+      });
+    }
+
+    const copyMcpConfigJsonBtn = document.getElementById('copyMcpConfigJson');
+    if (copyMcpConfigJsonBtn) {
+      copyMcpConfigJsonBtn.addEventListener('click', () => {
+        const tokenInput = document.getElementById('mcpApiToken');
+        const hasLive = !!(tokenInput && tokenInput.value.trim());
+        copyPlainText(
+          buildMcpClientConfigJson(),
+          hasLive ? '已复制含新令牌的 MCP 配置 JSON（别忘了保存配置）' : '已复制 MCP 配置模板（请填入你的令牌）'
+        );
+      });
+    }
+
+    const mcpApiTokenInput = document.getElementById('mcpApiToken');
+    if (mcpApiTokenInput) {
+      mcpApiTokenInput.addEventListener('input', updateMcpPreview);
+    }
+
     window.addEventListener('load', () => {
       // 绑定敏感字段输入/清空按钮
       wireSecretInput('tgBotToken', 'TG_BOT_TOKEN');
@@ -1505,6 +1667,7 @@
       wireSecretInput('resendApiKey', 'RESEND_API_KEY');
       wireSecretInput('barkDeviceKey', 'BARK_DEVICE_KEY');
       wireSecretInput('thirdPartyToken', 'THIRD_PARTY_API_TOKEN');
+      if (document.getElementById('mcpApiToken')) wireSecretInput('mcpApiToken', 'MCP_API_TOKEN');
       wireSecretInput('gotifyAppToken', 'GOTIFY_APP_TOKEN');
       if (document.getElementById('ntfyToken')) wireSecretInput('ntfyToken', 'NTFY_TOKEN');
       wireSecretInput('serverchanSendKey', 'SERVERCHAN_SENDKEY');
@@ -1519,6 +1682,11 @@
       wireClearSecretButton('clearResendApiKey', 'resendApiKey', 'RESEND_API_KEY');
       wireClearSecretButton('clearBarkDeviceKey', 'barkDeviceKey', 'BARK_DEVICE_KEY');
       wireClearSecretButton('clearThirdPartyToken', 'thirdPartyToken', 'THIRD_PARTY_API_TOKEN');
+      if (document.getElementById('clearMcpToken')) {
+        wireClearSecretButton('clearMcpToken', 'mcpApiToken', 'MCP_API_TOKEN');
+        document.getElementById('clearMcpToken').addEventListener('click', updateMcpPreview);
+      }
+      updateMcpPreview();
       wireClearSecretButton('clearGotifyAppToken', 'gotifyAppToken', 'GOTIFY_APP_TOKEN');
       if (document.getElementById('clearNtfyToken')) wireClearSecretButton('clearNtfyToken', 'ntfyToken', 'NTFY_TOKEN');
       wireClearSecretButton('clearServerchanSendKey', 'serverchanSendKey', 'SERVERCHAN_SENDKEY');

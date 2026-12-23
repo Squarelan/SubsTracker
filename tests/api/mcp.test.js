@@ -81,6 +81,94 @@ describe('/mcp 鉴权与协议层', () => {
     expect(res.status).toBe(503);
   });
 
+  it('支持在系统配置中设置 MCP_API_TOKEN 与 MCP_ENABLED 开关（优先于 env Secret）', async () => {
+    const loginRes = await app.request(
+      '/api/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'super-secret-password' })
+      },
+      mcpEnv(TEST_TOKEN)
+    );
+    const cookie = loginRes.headers.get('Set-Cookie')?.split(';')[0] || '';
+    expect(cookie).toContain('token=');
+
+    // 1. 通过 /api/config 保存网页端 MCP 令牌
+    const saveRes = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          MCP_ENABLED: true,
+          MCP_API_TOKEN: 'ui-saved-mcp-token',
+          ENABLED_NOTIFIERS: ['telegram']
+        })
+      },
+      mcpEnv(TEST_TOKEN)
+    );
+    expect(saveRes.status).toBe(200);
+
+    // GET /api/config 脱敏回显标记
+    const getCfgRes = await app.request('/api/config', { headers: { Cookie: cookie } }, mcpEnv(TEST_TOKEN));
+    const safeCfg = await getCfgRes.json();
+    expect(safeCfg.MCP_API_TOKEN).toBe('');
+    expect(safeCfg.MCP_API_TOKEN_CONFIGURED).toBe(true);
+    expect(safeCfg.MCP_ENV_TOKEN_CONFIGURED).toBe(true);
+    expect(safeCfg.MCP_ENABLED).toBe(true);
+
+    // 网页端配置的 token 生效（即使未配置 env Secret）
+    const okRes = await app.request(
+      '/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ui-saved-mcp-token' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+      },
+      mcpEnv('')
+    );
+    expect(okRes.status).toBe(200);
+
+    // 网页端 token 优先覆盖 env Secret
+    const oldEnvRes = await app.request(
+      '/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_TOKEN}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+      },
+      mcpEnv(TEST_TOKEN)
+    );
+    expect(oldEnvRes.status).toBe(401);
+
+    // 2. 通过 /api/config 关闭 MCP_ENABLED 时直接返回 503
+    const offRes = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          MCP_ENABLED: false,
+          ENABLED_NOTIFIERS: ['telegram']
+        })
+      },
+      mcpEnv(TEST_TOKEN)
+    );
+    expect(offRes.status).toBe(200);
+
+    const disabledRes = await app.request(
+      '/mcp',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ui-saved-mcp-token' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+      },
+      mcpEnv(TEST_TOKEN)
+    );
+    expect(disabledRes.status).toBe(503);
+  });
+
   it('缺少或错误 Bearer Token 返回 401', async () => {
     const res1 = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'ping' }, { authHeader: '' });
     expect(res1.status).toBe(401);
@@ -225,6 +313,7 @@ describe('/mcp 业务工具全生命周期', () => {
     expect(cfgRes.isError).toBe(false);
     expect(cfgRes.data.TG_BOT_TOKEN).toBe('');
     expect(cfgRes.data.TG_BOT_TOKEN_CONFIGURED).toBe(true);
+    expect(cfgRes.data.MCP_API_TOKEN).toBe('');
     expect(cfgRes.data.JWT_SECRET).toBeUndefined();
     expect(cfgRes.data.ADMIN_PASSWORD).toBeUndefined();
 
