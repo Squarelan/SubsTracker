@@ -228,4 +228,4 @@ async function handleSubscriptions(request, env, path) {
   return null;
 }
 
-export { handleSubscriptions };
+export { handleSubscriptions, testSingleSubscriptionNotification };

@@ -19,11 +19,12 @@ import { Hono } from 'hono';
 import { handleApiRequest } from './api/router.js';
 import { handleAdminRequest, handleLoginPage } from './api/admin.js';
 import { handleDebug } from './api/debug.js';
+import { handleMcpRequest } from './api/handlers/mcp.js';
 import { getUserFromRequest } from './api/handlers/auth.js';
 import { ensureMigrations } from './data/migrate.js';
 
 /**
- * @typedef {{ SUBSCRIPTIONS_KV: KVNamespace }} Bindings
+ * @typedef {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string }} Bindings
  */
 
 /** @type {Hono<{ Bindings: Bindings }>} */
@@ -44,7 +45,7 @@ app.use('*', async (c, next) => {
   c.res.headers.set('X-Frame-Options', 'DENY');
   c.res.headers.set('Referrer-Policy', 'same-origin');
   const p = c.req.path;
-  if (p.startsWith('/api/') || p === '/debug') {
+  if (p.startsWith('/api/') || p === '/debug' || p === '/mcp') {
     c.res.headers.set('Cache-Control', 'no-store');
   }
 });
@@ -87,6 +88,13 @@ app.all('/debug', async (c) => {
     });
   }
   return handleDebug(c.req.raw, c.env);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 路由：/mcp（Streamable HTTP MCP 协议入口，独立 Bearer Token 鉴权）
+// ─────────────────────────────────────────────────────────────
+app.all('/mcp', async (c) => {
+  return handleMcpRequest(c.req.raw, c.env);
 });
 
 // ─────────────────────────────────────────────────────────────
