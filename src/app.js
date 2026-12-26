@@ -70,9 +70,9 @@ app.onError((err, c) => {
 // ─────────────────────────────────────────────────────────────
 // 路由：品牌图标与 Favicon（公开资源）
 // ─────────────────────────────────────────────────────────────
-app.get('/icon.png', () => getBrandIconResponse());
-app.get('/apple-touch-icon.png', () => getBrandIconResponse());
-app.get('/favicon.ico', () => getBrandIconResponse());
+app.get('/icon.png', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
+app.get('/apple-touch-icon.png', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
+app.get('/favicon.ico', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
 
 // ─────────────────────────────────────────────────────────────
 // 路由：根路径

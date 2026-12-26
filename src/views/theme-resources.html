@@ -1165,33 +1165,16 @@
     var MENU_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
     var CLOSE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    var BRAND_ICON_IMG = '<img src="/icon.png" alt="SubsTracker" width="30" height="30">';
-
-    function syncBrandIcons() {
-      var head = document.head || document.documentElement;
-      var pngLink = document.querySelector('link[rel="icon"][type="image/png"]');
-      if (!pngLink) {
-        pngLink = document.createElement("link");
-        pngLink.rel = "icon";
-        pngLink.type = "image/png";
-        head.appendChild(pngLink);
+    function syncBrandIcons(dark) {
+      var suffix = "?v=2&theme=" + (dark ? "dark" : "light");
+      var icon = "/icon.png" + suffix;
+      function update(el, attr, url) {
+        if (el && el.getAttribute(attr) !== url) el.setAttribute(attr, url);
       }
-      if (pngLink.getAttribute("href") !== "/icon.png") {
-        pngLink.href = "/icon.png";
-      }
-      document.querySelectorAll('link[rel="icon"][type="image/svg+xml"], link[rel="icon"][type="image/x-icon"]').forEach(function (el) {
-        el.remove();
-      });
-      if (!document.querySelector('link[rel="apple-touch-icon"]')) {
-        var touchLink = document.createElement("link");
-        touchLink.rel = "apple-touch-icon";
-        touchLink.href = "/apple-touch-icon.png";
-        head.appendChild(touchLink);
-      }
-      document.querySelectorAll(".ds-brand-logo").forEach(function (box) {
-        if (!box.querySelector('img[src="/icon.png"]')) {
-          box.innerHTML = BRAND_ICON_IMG;
-        }
+      update(document.querySelector('link[rel="icon"][type="image/png"]'), "href", icon);
+      update(document.querySelector('link[rel="apple-touch-icon"]'), "href", "/apple-touch-icon.png" + suffix);
+      document.querySelectorAll(".ds-brand-logo img, .login-emblem img").forEach(function (img) {
+        update(img, "src", icon);
       });
     }
 
