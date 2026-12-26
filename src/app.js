@@ -22,6 +22,7 @@ import { handleDebug } from './api/debug.js';
 import { handleMcpRequest } from './api/handlers/mcp.js';
 import { getUserFromRequest } from './api/handlers/auth.js';
 import { ensureMigrations } from './data/migrate.js';
+import { getBrandIconResponse } from './views/brand-icon.js';
 
 /**
  * @typedef {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string }} Bindings
@@ -65,6 +66,13 @@ app.onError((err, c) => {
     500
   );
 });
+
+// ─────────────────────────────────────────────────────────────
+// 路由：品牌图标与 Favicon（公开资源）
+// ─────────────────────────────────────────────────────────────
+app.get('/icon.png', () => getBrandIconResponse());
+app.get('/apple-touch-icon.png', () => getBrandIconResponse());
+app.get('/favicon.ico', () => getBrandIconResponse());
 
 // ─────────────────────────────────────────────────────────────
 // 路由：根路径
