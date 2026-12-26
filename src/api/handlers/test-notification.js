@@ -167,7 +167,10 @@ async function handleTestNotification(request, env) {
         ...config,
         BARK_SERVER: pickNonEmptyText(body.BARK_SERVER, config.BARK_SERVER),
         BARK_DEVICE_KEY: pickSecret(body.BARK_DEVICE_KEY, config.BARK_DEVICE_KEY, !originChanged),
-        BARK_IS_ARCHIVE: pickBoolFlag(body.BARK_IS_ARCHIVE, config.BARK_IS_ARCHIVE)
+        BARK_IS_ARCHIVE: pickBoolFlag(body.BARK_IS_ARCHIVE, config.BARK_IS_ARCHIVE),
+        BARK_DEEPLINK_ENABLED: body.BARK_DEEPLINK_ENABLED !== undefined
+          ? (body.BARK_DEEPLINK_ENABLED === true || body.BARK_DEEPLINK_ENABLED === 'true')
+          : config.BARK_DEEPLINK_ENABLED === true
       };
     } else if (type === 'gotify') {
       const originChanged = isDifferentOrigin(body.GOTIFY_SERVER_URL, config.GOTIFY_SERVER_URL);

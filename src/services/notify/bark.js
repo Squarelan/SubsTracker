@@ -16,6 +16,34 @@ import {
   redactSecrets
 } from './channel.js';
 
+/**
+ * @param {import('./channel.js').ChannelPayload} payload
+ * @returns {string}
+ */
+function resolveBarkDeepLink(payload) {
+  const uniqueSubIds = [];
+  if (Array.isArray(payload?.occurrences)) {
+    const seen = new Set();
+    for (const item of payload.occurrences) {
+      const id = typeof item?.subId === 'string' ? item.subId.trim() : '';
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        uniqueSubIds.push(id);
+      }
+    }
+  }
+  if (uniqueSubIds.length > 1) {
+    return 'substracker://dashboard';
+  }
+  const singleSubId =
+    (typeof payload?.subId === 'string' && payload.subId.trim()) ||
+    (uniqueSubIds.length === 1 ? uniqueSubIds[0] : '');
+  if (singleSubId) {
+    return `substracker://sub/${encodeURIComponent(singleSubId)}`;
+  }
+  return 'substracker://logs';
+}
+
 /** @type {import('./channel.js').Channel} */
 export const barkChannel = {
   name: 'bark',
@@ -83,6 +111,10 @@ export const barkChannel = {
 
     if (config.BARK_IS_ARCHIVE === 'true' || config.BARK_IS_ARCHIVE === true) {
       body.isArchive = 1;
+    }
+
+    if (config.BARK_DEEPLINK_ENABLED === true || config.BARK_DEEPLINK_ENABLED === 'true') {
+      body.url = resolveBarkDeepLink(payload);
     }
 
     try {

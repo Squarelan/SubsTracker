@@ -20,6 +20,8 @@
  * @property {string} title 标题
  * @property {string} content 正文（Markdown 风格，由各渠道按需转换）
  * @property {Object} [metadata] 元数据（tags、subscriptionId 等）
+ * @property {string} [subId] 关联的订阅 ID（单条通知）
+ * @property {Array<{subId: string, ruleId?: string}>} [occurrences] 聚合通知归属列表
  */
 
 /**

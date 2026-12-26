@@ -210,3 +210,142 @@ describe('受保护路由鉴权', () => {
     expect(renewedCookie).toMatch(/Max-Age=2592000/);
   });
 });
+
+describe('Bearer Token 鉴权与 /api/auth/refresh', () => {
+  it('POST /api/login 携带 X-Auth-Mode: bearer 返回 token、expiresAt、expiresInSeconds 及 Set-Cookie', async () => {
+    await seedAdmin();
+    const res = await app.request(
+      '/api/login',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Auth-Mode': 'bearer'
+        },
+        body: JSON.stringify({ username: 'admin', password: 'password' })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(typeof body.token).toBe('string');
+    expect(body.expiresInSeconds).toBe(2592000);
+    expect(Number.isNaN(Date.parse(body.expiresAt))).toBe(false);
+    const payload = await verifyJWT(body.token, 'test-secret-key');
+    expect(payload?.username).toBe('admin');
+    expect(res.headers.get('Set-Cookie') || '').toMatch(/token=/);
+  });
+
+  it('POST /api/login body.returnToken=true 返回 token，普通登录不返回 token', async () => {
+    await seedAdmin();
+    const tokenRes = await app.request(
+      '/api/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'password', returnToken: true })
+      },
+      env
+    );
+    expect(tokenRes.status).toBe(200);
+    const tokenBody = await tokenRes.json();
+    expect(tokenBody.success).toBe(true);
+    expect(typeof tokenBody.token).toBe('string');
+
+    const plainRes = await app.request(
+      '/api/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'password' })
+      },
+      env
+    );
+    const plainBody = await plainRes.json();
+    expect(plainBody.success).toBe(true);
+    expect(plainBody.token).toBeUndefined();
+  });
+
+  it('受保护路由支持仅携带 Authorization: Bearer 鉴权', async () => {
+    await seedAdmin();
+    const token = await generateJWT('admin', 'test-secret-key');
+    const res = await app.request(
+      '/api/config',
+      { headers: { Authorization: `Bearer ${token}` } },
+      env
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('显式携带无效 Bearer 头时绝不回退到有效 Cookie', async () => {
+    await seedAdmin();
+    const validCookieToken = await generateJWT('admin', 'test-secret-key');
+    const res = await app.request(
+      '/api/config',
+      {
+        headers: {
+          Authorization: 'Bearer invalid.token.here',
+          Cookie: `token=${validCookieToken}`
+        }
+      },
+      env
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /api/auth/refresh 未授权返回 401', async () => {
+    await seedAdmin();
+    const res = await app.request('/api/auth/refresh', { method: 'POST' }, env);
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /api/auth/refresh Bearer 模式返回新 token（无 Set-Cookie）且 exp 顺延', async () => {
+    await seedAdmin();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const oldToken = await generateJWT('admin', 'test-secret-key');
+    const oldPayload = await verifyJWT(oldToken, 'test-secret-key');
+
+    vi.setSystemTime(new Date('2026-01-17T00:00:00Z'));
+    const res = await app.request(
+      '/api/auth/refresh',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${oldToken}` }
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Set-Cookie')).toBeNull();
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(typeof body.token).toBe('string');
+    expect(body.expiresInSeconds).toBe(2592000);
+    expect(Number.isNaN(Date.parse(body.expiresAt))).toBe(false);
+    const newPayload = await verifyJWT(body.token, 'test-secret-key');
+    expect(newPayload.exp).toBeGreaterThan(oldPayload.exp);
+  });
+
+  it('POST /api/auth/refresh Cookie 模式返回 Set-Cookie 且 body 不含 token', async () => {
+    await seedAdmin();
+    const token = await generateJWT('admin', 'test-secret-key');
+    const res = await app.request(
+      '/api/auth/refresh',
+      {
+        method: 'POST',
+        headers: { Cookie: `token=${token}` }
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('Set-Cookie') || '';
+    expect(setCookie).toMatch(/token=/);
+    expect(setCookie).toMatch(/Max-Age=2592000/);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.token).toBeUndefined();
+    expect(body.expiresInSeconds).toBe(2592000);
+    expect(Number.isNaN(Date.parse(body.expiresAt))).toBe(false);
+  });
+});

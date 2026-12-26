@@ -289,6 +289,11 @@ function mergeConfig(current, incoming, includeSecrets) {
       continue;
     }
 
+    if (key === 'BARK_DEEPLINK_ENABLED') {
+      next.BARK_DEEPLINK_ENABLED = value === true || value === 'true';
+      continue;
+    }
+
     if (key === 'REMINDER_RULE_TEMPLATES') {
       next.REMINDER_RULE_TEMPLATES = sanitizeReminderRuleTemplates(value);
       continue;

@@ -87,7 +87,15 @@ export async function dispatch(payload, config, options = {}) {
     channels.map(async (ch) => {
       let rawResult;
       try {
-        rawResult = await ch.send({ ...payload, metadata: options.metadata }, config);
+        rawResult = await ch.send(
+          {
+            ...payload,
+            metadata: options.metadata,
+            ...(options.subId ? { subId: options.subId } : {}),
+            ...(Array.isArray(options.occurrences) ? { occurrences: options.occurrences } : {})
+          },
+          config
+        );
       } catch (err) {
         rawResult = {
           success: false,

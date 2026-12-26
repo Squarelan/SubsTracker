@@ -23,6 +23,7 @@ const DEFAULT_CONFIG = {
   BARK_DEVICE_KEY: '',
   BARK_SERVER: 'https://api.day.app',
   BARK_IS_ARCHIVE: 'false',
+  BARK_DEEPLINK_ENABLED: false,
   ENABLED_NOTIFIERS: ['notifyx'],
   THEME_MODE: 'system',
   TIMEZONE: 'Asia/Shanghai',

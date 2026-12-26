@@ -302,3 +302,179 @@ describe('POST /api/test-notification (WPUSH)', () => {
     expect(body.message).not.toContain('bot-secret');
   });
 });
+
+async function loginBearer() {
+  await env.SUBSCRIPTIONS_KV.put(
+    'config',
+    JSON.stringify({
+      ADMIN_USERNAME: 'admin',
+      ADMIN_PASSWORD: 'password',
+      JWT_SECRET: 'secret-jwt',
+      BARK_SERVER: 'https://api.day.app',
+      BARK_DEVICE_KEY: 'bark-key',
+      TIMEZONE: 'Asia/Shanghai'
+    })
+  );
+  const res = await app.request(
+    '/api/login',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Auth-Mode': 'bearer'
+      },
+      body: JSON.stringify({ username: 'admin', password: 'password' })
+    },
+    env
+  );
+  const body = await res.json();
+  return body.token;
+}
+
+describe('Bearer 鉴权改密与 BARK_DEEPLINK_ENABLED', () => {
+  it('Bearer 修改密码后 JSON 回传新 token，旧 token 立即 401，新 token 可用', async () => {
+    const oldToken = await loginBearer();
+    const res = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${oldToken}`
+        },
+        body: JSON.stringify({ ADMIN_PASSWORD: 'new-strong-password' })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(typeof body.token).toBe('string');
+    expect(body.token).not.toBe(oldToken);
+    expect(body.expiresInSeconds).toBe(2592000);
+    expect(Number.isNaN(Date.parse(body.expiresAt))).toBe(false);
+
+    const oldCheck = await app.request(
+      '/api/config',
+      { headers: { Authorization: `Bearer ${oldToken}` } },
+      env
+    );
+    expect(oldCheck.status).toBe(401);
+
+    const newCheck = await app.request(
+      '/api/config',
+      { headers: { Authorization: `Bearer ${body.token}` } },
+      env
+    );
+    expect(newCheck.status).toBe(200);
+  });
+
+  it('Bearer 修改用户名后回传新 token 且可用', async () => {
+    const oldToken = await loginBearer();
+    const res = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${oldToken}`
+        },
+        body: JSON.stringify({ ADMIN_USERNAME: 'newadmin' })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(typeof body.token).toBe('string');
+
+    const newCheck = await app.request(
+      '/api/config',
+      { headers: { Authorization: `Bearer ${body.token}` } },
+      env
+    );
+    expect(newCheck.status).toBe(200);
+  });
+
+  it('Bearer 修改非凭据字段（TIMEZONE）不返回 token', async () => {
+    const token = await loginBearer();
+    const res = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ TIMEZONE: 'UTC' })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.token).toBeUndefined();
+  });
+
+  it('Cookie 修改密码时 JSON 不含 token', async () => {
+    const cookie = await loginCookie();
+    const res = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ ADMIN_PASSWORD: 'another-strong-password' })
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.token).toBeUndefined();
+  });
+
+  it('BARK_DEEPLINK_ENABLED 默认 false，可通过 POST /api/config 持久化，测试接口按请求值发送 url', async () => {
+    const token = await loginBearer();
+    const initialRes = await app.request(
+      '/api/config',
+      { headers: { Authorization: `Bearer ${token}` } },
+      env
+    );
+    const initialCfg = await initialRes.json();
+    expect(initialCfg.BARK_DEEPLINK_ENABLED).toBe(false);
+
+    const saveRes = await app.request(
+      '/api/config',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ BARK_DEEPLINK_ENABLED: true })
+      },
+      env
+    );
+    expect(saveRes.status).toBe(200);
+    const stored = await getConfig(env);
+    expect(stored.BARK_DEEPLINK_ENABLED).toBe(true);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ code: 200 }), { status: 200 })
+    );
+    const testRes = await app.request(
+      '/api/test-notification',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ type: 'bark', BARK_DEEPLINK_ENABLED: true })
+      },
+      env
+    );
+    expect(testRes.status).toBe(200);
+    const sentBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(sentBody.url).toBe('substracker://logs');
+  });
+});

@@ -1,7 +1,7 @@
 import { getConfig, updateConfig } from '../../data/config.js';
 import { generateJWT, hashPassword } from '../../core/auth.js';
 import { isValidTimezone } from '../../core/time.js';
-import { buildAuthCookie } from './auth.js';
+import { buildAuthCookie, extractBearerToken, buildTokenResponsePayload } from './auth.js';
 import {
   generateRandomSecret,
   parseJsonObject,
@@ -158,6 +158,9 @@ async function handleUpdateConfig(request, env) {
         BARK_IS_ARCHIVE: newConfig.BARK_IS_ARCHIVE !== undefined
           ? String(newConfig.BARK_IS_ARCHIVE === true || newConfig.BARK_IS_ARCHIVE === 'true')
           : (config.BARK_IS_ARCHIVE || 'false'),
+        BARK_DEEPLINK_ENABLED: newConfig.BARK_DEEPLINK_ENABLED !== undefined
+          ? (newConfig.BARK_DEEPLINK_ENABLED === true || newConfig.BARK_DEEPLINK_ENABLED === 'true')
+          : config.BARK_DEEPLINK_ENABLED === true,
 
         GOTIFY_SERVER_URL: pickString(newConfig, config, 'GOTIFY_SERVER_URL', ''),
         GOTIFY_APP_TOKEN: mergeSecretField(config, newConfig, 'GOTIFY_APP_TOKEN', clearSecretFields),
@@ -209,11 +212,15 @@ async function handleUpdateConfig(request, env) {
     });
 
     const headers = { 'Content-Type': 'application/json' };
+    const responseBody = { success: true };
     if (credentialsChanged) {
       const token = await generateJWT(updatedConfig.ADMIN_USERNAME, updatedConfig.JWT_SECRET);
       headers['Set-Cookie'] = buildAuthCookie(token);
+      if (extractBearerToken(request)) {
+        Object.assign(responseBody, buildTokenResponsePayload(token));
+      }
     }
-    return new Response(JSON.stringify({ success: true }), { headers });
+    return new Response(JSON.stringify(responseBody), { headers });
   } catch (error) {
     console.error('配置保存错误:', error);
     return new Response(

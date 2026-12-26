@@ -790,3 +790,77 @@ describe('渠道边界加固与脱敏回归测试', () => {
     expect(JSON.stringify(logs)).not.toContain(token);
   });
 });
+
+describe('barkChannel 可选 Deep Link (BARK_DEEPLINK_ENABLED)', () => {
+  it('默认或 BARK_DEEPLINK_ENABLED=false 时不附带 url', async () => {
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return jsonResponse({ code: 200 });
+    });
+
+    await barkChannel.send(
+      { title: 'T', content: 'C', subId: 'sub-1' },
+      { BARK_DEVICE_KEY: 'K' }
+    );
+    await barkChannel.send(
+      { title: 'T', content: 'C', subId: 'sub-1' },
+      { BARK_DEVICE_KEY: 'K', BARK_DEEPLINK_ENABLED: false }
+    );
+    expect(captured[0]).not.toHaveProperty('url');
+    expect(captured[1]).not.toHaveProperty('url');
+  });
+
+  it('开启后：单订阅编码 subId、多订阅跳 dashboard、单订阅多规则仍跳 sub、无归属跳 logs', async () => {
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return jsonResponse({ code: 200 });
+    });
+    const cfg = { BARK_DEVICE_KEY: 'K', BARK_DEEPLINK_ENABLED: true };
+
+    await barkChannel.send({ title: 'T', content: 'C', subId: 'sub/123' }, cfg);
+    await barkChannel.send(
+      {
+        title: 'T',
+        content: 'C',
+        occurrences: [{ subId: 'a', ruleId: 'r1' }, { subId: 'b', ruleId: 'r2' }]
+      },
+      cfg
+    );
+    await barkChannel.send(
+      {
+        title: 'T',
+        content: 'C',
+        occurrences: [{ subId: 'only-one', ruleId: 'r1' }, { subId: 'only-one', ruleId: 'r2' }]
+      },
+      cfg
+    );
+    await barkChannel.send({ title: 'T', content: 'C' }, cfg);
+
+    expect(captured[0].url).toBe('substracker://sub/sub%2F123');
+    expect(captured[1].url).toBe('substracker://dashboard');
+    expect(captured[2].url).toBe('substracker://sub/only-one');
+    expect(captured[3].url).toBe('substracker://logs');
+  });
+
+  it('dispatch 透传 subId 至 Bark 渠道并设置 url', async () => {
+    const captured = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      captured.push(JSON.parse(String(init?.body || '{}')));
+      return jsonResponse({ code: 200 });
+    });
+
+    await dispatch(
+      { title: '到期提醒', content: '测试' },
+      {
+        ENABLED_NOTIFIERS: ['bark'],
+        BARK_DEVICE_KEY: 'K',
+        BARK_DEEPLINK_ENABLED: true
+      },
+      { subId: 'sub-99' }
+    );
+    expect(captured).toHaveLength(1);
+    expect(captured[0].url).toBe('substracker://sub/sub-99');
+  });
+});

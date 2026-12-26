@@ -26,6 +26,28 @@ function buildAuthCookie(token, maxAge = AUTH_TTL_SECONDS) {
   return `token=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${maxAge}; Expires=${expires}`;
 }
 
+function hasBearerAuthHeader(request) {
+  const authHeader = request?.headers?.get('Authorization');
+  return typeof authHeader === 'string' && /^Bearer\b/i.test(authHeader.trim());
+}
+
+function extractBearerToken(request) {
+  const authHeader = request?.headers?.get('Authorization');
+  if (typeof authHeader !== 'string') return null;
+  const match = authHeader.trim().match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  const token = match[1].trim();
+  return token || null;
+}
+
+function buildTokenResponsePayload(token, ttlSeconds = AUTH_TTL_SECONDS) {
+  return {
+    token,
+    expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+    expiresInSeconds: ttlSeconds
+  };
+}
+
 async function maybeRefreshAuthCookie(user, config) {
   if (!user || !config || !config.JWT_SECRET) return null;
   const remaining = Number(user.exp) - Math.floor(Date.now() / 1000);
@@ -88,6 +110,10 @@ async function handleLogin(request, env) {
     needsMigration = passOk;
   }
 
+  const wantsBearerToken =
+    String(request.headers.get('X-Auth-Mode') || '').trim().toLowerCase() === 'bearer' ||
+    body.returnToken === true;
+
   if (userOk && passOk) {
     let migratedHash;
     if (needsMigration) {
@@ -109,8 +135,11 @@ async function handleLogin(request, env) {
     if (latest.ADMIN_USERNAME === username && stillValid) {
       await clearAttempts(env, ip);
       const token = await generateJWT(username, latest.JWT_SECRET);
+      const responseBody = wantsBearerToken
+        ? { success: true, ...buildTokenResponsePayload(token) }
+        : { success: true };
       return new Response(
-        JSON.stringify({ success: true }),
+        JSON.stringify(responseBody),
         {
           headers: {
             'Content-Type': 'application/json',
@@ -143,13 +172,60 @@ function handleLogout() {
   });
 }
 
+async function handleRefreshToken(user, config, authSource) {
+  const freshToken = await generateJWT(user.username, config.JWT_SECRET);
+  const meta = buildTokenResponsePayload(freshToken);
+  if (authSource === 'bearer') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        token: meta.token,
+        expiresAt: meta.expiresAt,
+        expiresInSeconds: meta.expiresInSeconds
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  return new Response(
+    JSON.stringify({
+      success: true,
+      expiresAt: meta.expiresAt,
+      expiresInSeconds: meta.expiresInSeconds
+    }),
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': buildAuthCookie(freshToken)
+      }
+    }
+  );
+}
+
 async function getUserFromRequest(request, env, preloadedConfig = null) {
-  const token = getCookieValue(request.headers.get('Cookie'), 'token');
   const config = preloadedConfig || (await getConfig(env));
+  if (hasBearerAuthHeader(request)) {
+    const bearerToken = extractBearerToken(request);
+    const payload = bearerToken ? await verifyJWT(bearerToken, config.JWT_SECRET) : null;
+    const user =
+      payload && payload.username === config.ADMIN_USERNAME ? payload : null;
+    // 显式携带 Bearer 头但校验失败时不回退 Cookie，避免过期/伪造 Bearer 被旧 Cookie 掩盖。
+    return { user, config, authSource: user ? 'bearer' : null };
+  }
+  const token = getCookieValue(request.headers.get('Cookie'), 'token');
   const payload = token ? await verifyJWT(token, config.JWT_SECRET) : null;
   const user =
     payload && payload.username === config.ADMIN_USERNAME ? payload : null;
-  return { user, config };
+  return { user, config, authSource: user ? 'cookie' : null };
 }
 
-export { handleLogin, handleLogout, getUserFromRequest, buildAuthCookie, maybeRefreshAuthCookie };
+export {
+  handleLogin,
+  handleLogout,
+  handleRefreshToken,
+  getUserFromRequest,
+  buildAuthCookie,
+  maybeRefreshAuthCookie,
+  extractBearerToken,
+  hasBearerAuthHeader,
+  buildTokenResponsePayload
+};

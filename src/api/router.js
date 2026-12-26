@@ -1,6 +1,7 @@
-import { handleLogin, handleLogout, getUserFromRequest } from './handlers/auth.js';
+import { handleLogin, handleLogout, handleRefreshToken, getUserFromRequest } from './handlers/auth.js';
 import { handleGetConfig, handleUpdateConfig } from './handlers/config.js';
 import { handleDashboardStats } from './handlers/dashboard.js';
+import { handleMobileBootstrap } from './handlers/mobile.js';
 import { handleThirdPartyNotify } from './handlers/notify.js';
 import { handleSubscriptions } from './handlers/subscriptions.js';
 import { getConfig } from '../data/config.js';
@@ -28,12 +29,20 @@ async function handleApiRequest(request, env) {
     if (thirdPartyResponse) return thirdPartyResponse;
   }
 
-  const { user } = await getUserFromRequest(request, env, config);
+  const { user, authSource } = await getUserFromRequest(request, env, config);
   if (!user) {
     return new Response(
       JSON.stringify({ success: false, message: '未授权访问' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
     );
+  }
+
+  if (path === '/auth/refresh' && method === 'POST') {
+    return handleRefreshToken(user, config, authSource);
+  }
+
+  if (path === '/mobile/bootstrap' && method === 'GET') {
+    return handleMobileBootstrap(env, config);
   }
 
   if (path === '/config') {
