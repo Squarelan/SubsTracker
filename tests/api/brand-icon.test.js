@@ -7,7 +7,7 @@ describe('shared transparent Web branding', () => {
   })) {
     it('uses one favicon and transparent logo across themes on ' + name, () => {
       expect(page).toContain('rel="icon" type="image/x-icon" href="/favicon.ico?v=3"');
-      expect(page).toContain('rel="apple-touch-icon" href="/icon.png?v=3"');
+      expect(page).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" sizes="180x180"');
       const images = page.match(/<img src="\/icon\.png\?v=3"/g);
       expect(images).toHaveLength(name === 'loginPage' ? 2 : 1);
       expect(page).not.toContain('syncBrandIcons');

@@ -1,25 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import app from '../../src/app.js';
 
-describe('transparent Web assets', () => {
-  it('uses the same RGBA image for old theme URLs and the Apple alias', async () => {
+describe('Web icon assets', () => {
+  it('keeps the Web logo transparent for old theme URLs', async () => {
     const expected = await env.ASSETS.fetch('https://test.invalid/icon.png?v=3');
     expect(expected.status).toBe(200);
     const bytes = new Uint8Array(await expected.arrayBuffer());
     expect(bytes[25]).toBe(6); // PNG with alpha channel
     for (const theme of ['light', 'dark']) {
-      const responses = [
-        await env.ASSETS.fetch('https://test.invalid/icon.png?v=2&theme=' + theme),
-        await app.request('/apple-touch-icon.png?theme=' + theme, {}, env)
-      ];
-      for (const response of responses) {
-        expect(response.headers.get('Content-Type')).toBe('image/png');
-        const actual = new Uint8Array(await response.arrayBuffer());
-        expect(actual.length).toBe(bytes.length);
-        expect(actual.every((v, i) => v === bytes[i])).toBe(true);
-      }
+      const response = await env.ASSETS.fetch('https://test.invalid/icon.png?v=2&theme=' + theme);
+      expect(response.headers.get('Content-Type')).toBe('image/png');
+      const actual = new Uint8Array(await response.arrayBuffer());
+      expect(actual.length).toBe(bytes.length);
+      expect(actual.every((v, i) => v === bytes[i])).toBe(true);
     }
+  });
+
+  it('serves a dedicated opaque 180x180 Apple touch icon', async () => {
+    const response = await env.ASSETS.fetch('https://test.invalid/apple-touch-icon.png?v=4');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/png');
+    const png = new DataView(await response.arrayBuffer());
+    expect(png.getUint32(0)).toBe(0x89504e47);
+    expect(png.getUint32(16)).toBe(180);
+    expect(png.getUint32(20)).toBe(180);
+    expect(png.getUint8(25)).toBe(2); // RGB without alpha
   });
 
   it('provides transparent PNG frames for standard favicon sizes', async () => {
