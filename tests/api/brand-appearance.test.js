@@ -27,6 +27,29 @@ describe('Web icon assets', () => {
     expect(png.getUint8(25)).toBe(2); // RGB without alpha
   });
 
+  it('declares correctly sized Android home screen icons and a separate maskable icon', async () => {
+    const url = 'https://test.invalid/manifest.webmanifest';
+    const response = await env.ASSETS.fetch(url);
+    expect(response.status).toBe(200);
+    const manifest = await response.json();
+    expect(manifest).toMatchObject({
+      name: 'SubsTracker', short_name: 'SubsTracker', start_url: '/', scope: '/', display: 'standalone'
+    });
+    for (const [size, purpose] of [[192, 'any'], [512, 'any'], [512, 'maskable']]) {
+      const icon = manifest.icons.find(i => i.sizes === size + 'x' + size && i.purpose === purpose);
+      expect(icon?.type).toBe('image/png');
+      const asset = await env.ASSETS.fetch(new URL(icon.src, url));
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get('Content-Type')).toBe('image/png');
+      const png = new DataView(await asset.arrayBuffer());
+      expect(png.getUint32(0)).toBe(0x89504e47);
+      expect(png.getUint32(16)).toBe(size);
+      expect(png.getUint32(20)).toBe(size);
+      expect(png.getUint8(25)).toBe(2);
+    }
+    expect(new Set(manifest.icons.map(i => i.src)).size).toBe(3);
+  });
+
   it('provides transparent PNG frames for standard favicon sizes', async () => {
     const response = await env.ASSETS.fetch('https://test.invalid/favicon.ico?v=3');
     expect(response.status).toBe(200);

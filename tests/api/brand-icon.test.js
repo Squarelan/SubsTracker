@@ -6,6 +6,7 @@ describe('shared transparent Web branding', () => {
     loginPage, adminPage, configPage, dashboardPage: dashboardPage(), notifyLogsPage
   })) {
     it('uses one favicon and transparent logo across themes on ' + name, () => {
+      expect(page).toContain('rel="manifest" href="/manifest.webmanifest"');
       expect(page).toContain('rel="icon" type="image/x-icon" href="/favicon.ico?v=3"');
       expect(page).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" sizes="180x180"');
       const images = page.match(/<img src="\/icon\.png\?v=3"/g);
