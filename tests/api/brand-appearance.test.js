@@ -1,21 +1,41 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
 import app from '../../src/app.js';
-import { getBrandIconResponse } from '../../src/views/brand-icon.js';
 
-describe('brand icon appearance', () => {
-  for (const path of ['/icon.png', '/favicon.ico', '/apple-touch-icon.png']) {
-    it('selects and caches independently for ' + path, async () => {
-      const light = await getBrandIconResponse(false).arrayBuffer();
-      const dark = await getBrandIconResponse(true).arrayBuffer();
-      expect(light.byteLength).not.toBe(dark.byteLength);
-      for (const mode of ['dark', 'light', 'dark', 'unknown']) {
-        const r = await app.request(path + '?v=2&theme=' + mode, {}, env);
-        expect(r.status).toBe(200);
-        expect(r.headers.get('Content-Type')).toBe('image/png');
-        const body = await r.arrayBuffer();
-        expect(new Uint8Array(body)).toEqual(new Uint8Array(mode === 'dark' ? dark : light));
+describe('transparent Web assets', () => {
+  it('uses the same RGBA image for old theme URLs and the Apple alias', async () => {
+    const expected = await env.ASSETS.fetch('https://test.invalid/icon.png?v=3');
+    expect(expected.status).toBe(200);
+    const bytes = new Uint8Array(await expected.arrayBuffer());
+    expect(bytes[25]).toBe(6); // PNG with alpha channel
+    for (const theme of ['light', 'dark']) {
+      const responses = [
+        await env.ASSETS.fetch('https://test.invalid/icon.png?v=2&theme=' + theme),
+        await app.request('/apple-touch-icon.png?theme=' + theme, {}, env)
+      ];
+      for (const response of responses) {
+        expect(response.headers.get('Content-Type')).toBe('image/png');
+        const actual = new Uint8Array(await response.arrayBuffer());
+        expect(actual.length).toBe(bytes.length);
+        expect(actual.every((v, i) => v === bytes[i])).toBe(true);
       }
+    }
+  });
+
+  it('provides transparent PNG frames for standard favicon sizes', async () => {
+    const response = await env.ASSETS.fetch('https://test.invalid/favicon.ico?v=3');
+    expect(response.status).toBe(200);
+    const ico = new DataView(await response.arrayBuffer());
+    expect(ico.getUint16(2, true)).toBe(1); // ICONDIR
+    const sizes = [16, 32, 48, 64];
+    expect(ico.getUint16(4, true)).toBe(sizes.length);
+    sizes.forEach((size, i) => {
+      const entry = 6 + i * 16;
+      const offset = ico.getUint32(entry + 12, true);
+      expect(ico.getUint8(entry)).toBe(size);
+      expect(ico.getUint8(entry + 1)).toBe(size);
+      expect(ico.getUint32(offset)).toBe(0x89504e47);
+      expect(ico.getUint8(offset + 25)).toBe(6);
     });
-  }
+  });
 });

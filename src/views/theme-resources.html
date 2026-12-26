@@ -1,5 +1,5 @@
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/x-icon" href="/favicon.ico?v=3">
+<link rel="apple-touch-icon" href="/icon.png?v=3" sizes="180x180">
 <meta name="color-scheme" id="metaColorScheme" content="dark light">
 <meta name="theme-color" id="metaThemeColor" content="#000000">
 <style>
@@ -223,13 +223,13 @@
     text-decoration: none; color: var(--text-color) !important;
   }
   .ds-brand-logo {
-    width: 30px; height: 30px; border-radius: .5rem; flex-shrink: 0;
+    width: 30px; height: 30px; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
     padding: 0 !important; overflow: hidden;
     background: transparent !important; border: 0 !important; box-shadow: none !important;
   }
   .ds-brand-logo svg { width: 100%; height: 100%; display: block; }
-  .ds-brand-logo img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
+  .ds-brand-logo img { width: 100%; height: 100%; display: block; object-fit: contain; }
   .ds-brand-text {
     font-size: 1.0625rem; font-weight: 700; letter-spacing: -.015em;
     color: var(--text-color); white-space: nowrap;
@@ -1165,19 +1165,6 @@
     var MENU_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
     var CLOSE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function syncBrandIcons(dark) {
-      var suffix = "?v=2&theme=" + (dark ? "dark" : "light");
-      var icon = "/icon.png" + suffix;
-      function update(el, attr, url) {
-        if (el && el.getAttribute(attr) !== url) el.setAttribute(attr, url);
-      }
-      update(document.querySelector('link[rel="icon"][type="image/png"]'), "href", icon);
-      update(document.querySelector('link[rel="apple-touch-icon"]'), "href", "/apple-touch-icon.png" + suffix);
-      document.querySelectorAll(".ds-brand-logo img, .login-emblem img").forEach(function (img) {
-        update(img, "src", icon);
-      });
-    }
-
     function applyAppearance() {
       var dark = isDarkNow();
       var html = document.documentElement;
@@ -1219,7 +1206,6 @@
       var cs = document.getElementById("metaColorScheme");
       if (cs) cs.content = dark ? "dark" : "light";
 
-      syncBrandIcons(dark);
       syncMenuDOM();
     }
 
@@ -1907,9 +1893,8 @@
     applyAppearance();
 
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function () { syncBrandIcons(isDarkNow()); mountThemeMenu(); mountCompactNav(); });
+      document.addEventListener("DOMContentLoaded", function () { mountThemeMenu(); mountCompactNav(); });
     } else {
-      syncBrandIcons(isDarkNow());
       mountThemeMenu();
       mountCompactNav();
     }

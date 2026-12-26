@@ -22,10 +22,9 @@ import { handleDebug } from './api/debug.js';
 import { handleMcpRequest } from './api/handlers/mcp.js';
 import { getUserFromRequest } from './api/handlers/auth.js';
 import { ensureMigrations } from './data/migrate.js';
-import { getBrandIconResponse } from './views/brand-icon.js';
 
 /**
- * @typedef {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string }} Bindings
+ * @typedef {{ SUBSCRIPTIONS_KV: KVNamespace, ASSETS: Fetcher, MCP_API_TOKEN?: string }} Bindings
  */
 
 /** @type {Hono<{ Bindings: Bindings }>} */
@@ -68,11 +67,12 @@ app.onError((err, c) => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 路由：品牌图标与 Favicon（公开资源）
-// ─────────────────────────────────────────────────────────────
-app.get('/icon.png', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
-app.get('/apple-touch-icon.png', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
-app.get('/favicon.ico', (c) => getBrandIconResponse(c.req.query('theme') === 'dark'));
+// 静态图标由 Workers Assets 直接提供，保留 Apple 默认路径。
+app.get('/apple-touch-icon.png', async (c) => {
+  const icon = await c.env.ASSETS.fetch(new URL('/icon.png', c.req.url));
+  // 复制静态资源响应，让全局中间件可以追加响应头。
+  return new Response(icon.body, icon);
+});
 
 // ─────────────────────────────────────────────────────────────
 // 路由：根路径
