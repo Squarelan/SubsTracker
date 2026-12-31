@@ -125,40 +125,98 @@ function convertToCNY(amount, currency, rates) {
   return num / rate;
 }
 
-function calculateMonthlyExpense(subscriptions, timezone, rates) {
+function listActualPayments(subscriptions, ledgerEntries = []) {
+  const seen = new Set();
+  const out = [];
+  const normalIds = new Set();
+
+  for (const sub of subscriptions || []) {
+    if (!sub || typeof sub !== 'object') continue;
+    const subId = String(sub.id || '');
+    if (subId) normalIds.add(subId);
+    const history = Array.isArray(sub.paymentHistory) ? sub.paymentHistory : [];
+    for (let i = 0; i < history.length; i++) {
+      const payment = history[i];
+      if (!payment || typeof payment !== 'object') continue;
+      const amt = Number(payment.amount);
+      if (!Number.isFinite(amt) || amt <= 0) continue;
+      const pid =
+        typeof payment.id === 'string' && payment.id.trim()
+          ? payment.id.trim()
+          : `legacy-${subId}-${i}-${String(payment.date || '').slice(0, 19)}-${amt.toFixed(2)}`;
+      const key = `${subId}::${pid}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        subscriptionId: sub.id ?? null,
+        paymentId: pid,
+        name: sub.name || '',
+        amount: amt,
+        currency: payment.currency || sub.currency || 'CNY',
+        customType: sub.customType || '',
+        category: sub.category || '',
+        paymentDate: payment.date,
+        note: payment.note || '',
+        subscriptionPurged: false
+      });
+    }
+  }
+
+  for (const entry of ledgerEntries || []) {
+    if (!entry || typeof entry !== 'object') continue;
+    const subId = String(entry.subId || '');
+    // 正常态订阅由 live paymentHistory 权威提供，避免双计
+    if (subId && normalIds.has(subId)) continue;
+    const amt = Number(entry.amount);
+    if (!Number.isFinite(amt) || amt <= 0) continue;
+    const pid = String(entry.paymentId || '');
+    const key = `${subId}::${pid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      subscriptionId: subId || null,
+      paymentId: pid || null,
+      name: entry.subscriptionPurged ? '原订阅已清理' : (entry.name || '已归档/回收订阅'),
+      amount: amt,
+      currency: entry.currency || 'CNY',
+      customType: entry.customType || '',
+      category: entry.category || '',
+      paymentDate: entry.date,
+      note: entry.subscriptionPurged ? '原订阅已清理' : '',
+      subscriptionPurged: !!entry.subscriptionPurged
+    });
+  }
+
+  return out;
+}
+
+function calculateMonthlyExpense(subscriptions, timezone, rates, ledgerEntries = []) {
   const now = getCurrentTimeInTimezone(timezone);
   const parts = getTimezoneDateParts(now, timezone);
   const currentYear = parts.year;
   const currentMonth = parts.month;
+  const payments = listActualPayments(subscriptions, ledgerEntries);
 
   let amount = 0;
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const paymentParts = getTimezoneDateParts(paymentDate, timezone);
-      if (paymentParts.year === currentYear && paymentParts.month === currentMonth) {
-        amount += convertToCNY(payment.amount, payment.currency || sub.currency, rates);
-      }
-    });
+  payments.forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const paymentParts = getTimezoneDateParts(paymentDate, timezone);
+    if (paymentParts.year === currentYear && paymentParts.month === currentMonth) {
+      amount += convertToCNY(payment.amount, payment.currency, rates);
+    }
   });
 
   const lastMonth = currentMonth === 1 ? 12 : currentMonth - 1;
   const lastMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear;
   let lastMonthAmount = 0;
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const paymentParts = getTimezoneDateParts(paymentDate, timezone);
-      if (paymentParts.year === lastMonthYear && paymentParts.month === lastMonth) {
-        lastMonthAmount += convertToCNY(payment.amount, payment.currency || sub.currency, rates);
-      }
-    });
+  payments.forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const paymentParts = getTimezoneDateParts(paymentDate, timezone);
+    if (paymentParts.year === lastMonthYear && paymentParts.month === lastMonth) {
+      lastMonthAmount += convertToCNY(payment.amount, payment.currency, rates);
+    }
   });
 
   let trend = 0;
@@ -174,23 +232,19 @@ function calculateMonthlyExpense(subscriptions, timezone, rates) {
   return { amount, trend: Math.abs(trend), trendDirection };
 }
 
-function calculateYearlyExpense(subscriptions, timezone, rates) {
+function calculateYearlyExpense(subscriptions, timezone, rates, ledgerEntries = []) {
   const now = getCurrentTimeInTimezone(timezone);
   const parts = getTimezoneDateParts(now, timezone);
   const currentYear = parts.year;
 
   let amount = 0;
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const paymentParts = getTimezoneDateParts(paymentDate, timezone);
-      if (paymentParts.year === currentYear) {
-        amount += convertToCNY(payment.amount, payment.currency || sub.currency, rates);
-      }
-    });
+  listActualPayments(subscriptions, ledgerEntries).forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const paymentParts = getTimezoneDateParts(paymentDate, timezone);
+    if (paymentParts.year === currentYear) {
+      amount += convertToCNY(payment.amount, payment.currency, rates);
+    }
   });
 
   const monthlyAverage = amount / parts.month;
@@ -203,6 +257,9 @@ function calculateRecurringExpense(subscriptions, rates) {
   let pricedCount = 0;
   (subscriptions || []).forEach(sub => {
     if (!sub || !sub.isActive) return;
+    if (sub.lifecycleState && sub.lifecycleState !== 'normal') return;
+    const mode = sub.subscriptionMode || 'cycle';
+    if (mode !== 'cycle' && mode !== 'reset') return;
     const amountCNY = convertToCNY(sub.amount, sub.currency, rates);
     if (amountCNY <= 0) return;
     const rawVal = Number(sub.periodValue);
@@ -239,31 +296,27 @@ function derivePriceState(rawAmount) {
   return num === 0 ? 'zero' : 'priced';
 }
 
-function getRecentPayments(subscriptions, timezone, rates, injectedNow = null) {
+function getRecentPayments(subscriptions, timezone, rates, injectedNow = null, ledgerEntries = []) {
   const now = injectedNow instanceof Date ? injectedNow : getCurrentTimeInTimezone(timezone);
   const recentPayments = [];
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const daysAgo = getDaysBetween(paymentDate, now, timezone);
-      if (daysAgo >= 0 && daysAgo <= 7) {
-        const currency = payment.currency || sub.currency || 'CNY';
-        recentPayments.push({
-          subscriptionId: sub.id ?? null,
-          paymentId: payment.id ?? null,
-          name: sub.name,
-          amount: Number(payment.amount),
-          currency,
-          ...(rates ? { amountCNY: convertToCNY(payment.amount, currency, rates) } : {}),
-          customType: sub.customType,
-          paymentDate: payment.date,
-          note: payment.note
-        });
-      }
-    });
+  listActualPayments(subscriptions, ledgerEntries).forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const daysAgo = getDaysBetween(paymentDate, now, timezone);
+    if (daysAgo >= 0 && daysAgo <= 7) {
+      recentPayments.push({
+        subscriptionId: payment.subscriptionId,
+        paymentId: payment.paymentId,
+        name: payment.name,
+        amount: payment.amount,
+        currency: payment.currency,
+        ...(rates ? { amountCNY: convertToCNY(payment.amount, payment.currency, rates) } : {}),
+        customType: payment.customType,
+        paymentDate: payment.paymentDate,
+        note: payment.note,
+        subscriptionPurged: payment.subscriptionPurged
+      });
+    }
   });
   return recentPayments.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
 }
@@ -272,7 +325,11 @@ function getUpcomingRenewals(subscriptions, timezone, rates, injectedNow = null)
   const now = injectedNow instanceof Date ? injectedNow : getCurrentTimeInTimezone(timezone);
   return subscriptions
     .filter(sub => {
-      if (!sub || !sub.isActive || !sub.expiryDate) return false;
+      if (!sub || !sub.isActive) return false;
+      if (sub.lifecycleState && sub.lifecycleState !== 'normal') return false;
+      const mode = sub.subscriptionMode || 'cycle';
+      if (mode !== 'cycle' && mode !== 'reset' && mode !== 'once') return false;
+      if (!sub.expiryDate) return false;
       const renewalDate = new Date(sub.expiryDate);
       if (Number.isNaN(renewalDate.getTime())) return false;
       const days = getDaysBetween(now, renewalDate, timezone);
@@ -287,6 +344,7 @@ function getUpcomingRenewals(subscriptions, timezone, rates, injectedNow = null)
       const amount = priceState === 'priced' && Number.isFinite(numAmt) ? numAmt : 0;
       return {
         subscriptionId: sub.id ?? null,
+        subscriptionMode: sub.subscriptionMode || 'cycle',
         name: sub.name,
         amount,
         priceState,
@@ -300,26 +358,22 @@ function getUpcomingRenewals(subscriptions, timezone, rates, injectedNow = null)
     .sort((a, b) => a.daysUntilRenewal - b.daysUntilRenewal);
 }
 
-function getExpenseByType(subscriptions, timezone, rates) {
+function getExpenseByType(subscriptions, timezone, rates, ledgerEntries = []) {
   const now = getCurrentTimeInTimezone(timezone);
   const parts = getTimezoneDateParts(now, timezone);
   const currentYear = parts.year;
   const typeMap = {};
   let total = 0;
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const paymentParts = getTimezoneDateParts(paymentDate, timezone);
-      if (paymentParts.year === currentYear) {
-        const type = sub.customType || '未分类';
-        const amountCNY = convertToCNY(payment.amount, payment.currency || sub.currency, rates);
-        typeMap[type] = (typeMap[type] || 0) + amountCNY;
-        total += amountCNY;
-      }
-    });
+  listActualPayments(subscriptions, ledgerEntries).forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const paymentParts = getTimezoneDateParts(paymentDate, timezone);
+    if (paymentParts.year === currentYear) {
+      const type = payment.customType || '未分类';
+      const amountCNY = convertToCNY(payment.amount, payment.currency, rates);
+      typeMap[type] = (typeMap[type] || 0) + amountCNY;
+      total += amountCNY;
+    }
   });
 
   return Object.entries(typeMap)
@@ -331,33 +385,29 @@ function getExpenseByType(subscriptions, timezone, rates) {
     .sort((a, b) => b.amount - a.amount);
 }
 
-function getExpenseByCategory(subscriptions, timezone, rates) {
+function getExpenseByCategory(subscriptions, timezone, rates, ledgerEntries = []) {
   const now = getCurrentTimeInTimezone(timezone);
   const parts = getTimezoneDateParts(now, timezone);
   const currentYear = parts.year;
 
   const categoryMap = {};
   let total = 0;
-  subscriptions.forEach(sub => {
-    const paymentHistory = sub.paymentHistory || [];
-    paymentHistory.forEach(payment => {
-      if (!payment || !payment.amount || payment.amount <= 0) return;
-      const paymentDate = new Date(payment.date);
-      if (Number.isNaN(paymentDate.getTime())) return;
-      const paymentParts = getTimezoneDateParts(paymentDate, timezone);
-      if (paymentParts.year === currentYear) {
-        const split = sub.category
-          ? String(sub.category).split(CATEGORY_SEPARATOR_REGEX).map(c => c.trim()).filter(Boolean)
-          : [];
-        const categories = split.length > 0 ? split : ['未分类'];
-        const amountCNY = convertToCNY(payment.amount, payment.currency || sub.currency, rates);
+  listActualPayments(subscriptions, ledgerEntries).forEach(payment => {
+    const paymentDate = new Date(payment.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) return;
+    const paymentParts = getTimezoneDateParts(paymentDate, timezone);
+    if (paymentParts.year === currentYear) {
+      const split = payment.category
+        ? String(payment.category).split(CATEGORY_SEPARATOR_REGEX).map(c => c.trim()).filter(Boolean)
+        : [];
+      const categories = split.length > 0 ? split : ['未分类'];
+      const amountCNY = convertToCNY(payment.amount, payment.currency, rates);
 
-        categories.forEach(category => {
-          categoryMap[category] = (categoryMap[category] || 0) + amountCNY / categories.length;
-        });
-        total += amountCNY;
-      }
-    });
+      categories.forEach(category => {
+        categoryMap[category] = (categoryMap[category] || 0) + amountCNY / categories.length;
+      });
+      total += amountCNY;
+    }
   });
 
   return Object.entries(categoryMap)
@@ -374,6 +424,7 @@ export {
   getDynamicRates,
   getDynamicRatesWithMeta,
   convertToCNY,
+  listActualPayments,
   calculateMonthlyExpense,
   calculateYearlyExpense,
   calculateRecurringExpense,

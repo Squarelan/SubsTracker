@@ -36,6 +36,15 @@ import * as remindersRepo from '../data/reminders.repo.js';
 import * as schedulerLogsRepo from '../data/scheduler-logs.repo.js';
 import { createDeliveryJobsRepository, buildOccurrenceId, ruleFingerprint } from '../data/delivery-jobs.repo.js';
 import {
+  isModesAutomationEnabled,
+  isModesPurgeEnabled,
+  getDueLifecycleCandidates,
+  transitionLifecycleRecord,
+  listPendingLifecycleOutbox,
+  ackLifecycleOutbox
+} from '../data/lifecycle.repo.js';
+import { commitDeleteIcon } from '../data/subscription-icons.repo.js';
+import {
   MS_PER_HOUR,
   getNowInTimezone,
   getDaysBetween,
@@ -93,10 +102,106 @@ async function writeLastFireAt(env, subId, ruleId, iso) {
 }
 
 /**
+ * 独立于通知窗口与渠道配置处理 once 自动归档/入站与 168h 到期清理。
+ * 严格遵循 MODES_AUTOMATION_ENABLED / MODES_PURGE_ENABLED 开关。
+ */
+export async function processLifecycleExpirations(env, opts = {}) {
+  const summary = { archived: 0, trashed: 0, purged: 0, skipped: 0, outboxRetried: 0, errors: 0 };
+  if (!env?.SUBSCRIPTION_LIFECYCLE || !isModesAutomationEnabled(env)) {
+    return summary;
+  }
+  const config = opts.config || (await getConfig(env));
+  if (config?.MODES_AUTOMATION_PAUSED === true) {
+    return summary;
+  }
+  const timezone = opts.timezone || config?.TIMEZONE || 'Asia/Shanghai';
+  const nowIso = opts.now instanceof Date ? opts.now.toISOString() : (typeof opts.now === 'string' ? opts.now : new Date().toISOString());
+  const batchSize = Math.max(1, Math.min(100, Number(opts.batchSize) || 100));
+
+  const due = await getDueLifecycleCandidates(env, { timezone, now: nowIso, limit: batchSize });
+  if (!due.ok) {
+    summary.errors++;
+    return summary;
+  }
+
+  for (const cand of due.expiryCandidates || []) {
+    const tr = await transitionLifecycleRecord(env, {
+      id: cand.id,
+      taskRevision: cand.revision,
+      timezone,
+      now: nowIso
+    });
+    if (!tr.ok) {
+      summary.errors++;
+    } else if (tr.transition === 'archive') {
+      summary.archived++;
+    } else if (tr.transition === 'trash') {
+      summary.trashed++;
+    } else {
+      summary.skipped++;
+    }
+  }
+
+  if (isModesPurgeEnabled(env)) {
+    for (const cand of due.purgeCandidates || []) {
+      const tr = await transitionLifecycleRecord(env, {
+        id: cand.id,
+        taskRevision: cand.revision,
+        timezone,
+        now: nowIso
+      });
+      if (!tr.ok) {
+        summary.errors++;
+      } else if (tr.transition === 'purge') {
+        summary.purged++;
+      } else {
+        summary.skipped++;
+      }
+    }
+  }
+
+  // 处理 outbox 外部副作用重试（冻结/清理提醒规则、图标墓碑与 KV 影子）
+  const outbox = await listPendingLifecycleOutbox(env);
+  if (outbox.ok && Array.isArray(outbox.items)) {
+    for (const item of outbox.items) {
+      summary.outboxRetried++;
+      try {
+        if (item.kind === 'freeze_reminders' || item.kind === 'purge_reminders') {
+          await remindersRepo.clearForSubscription(env, item.sub_id);
+        } else if (item.kind === 'purge_icon') {
+          await commitDeleteIcon(env, item.sub_id, `lifecycle-purge-${item.revision}`);
+        } else if (item.kind === 'purge_kv') {
+          await subRepo.deleteById(env, item.sub_id);
+        }
+        await ackLifecycleOutbox(env, {
+          subId: item.sub_id,
+          revision: item.revision,
+          kind: item.kind,
+          ok: true,
+          now: nowIso
+        });
+      } catch (err) {
+        summary.errors++;
+        await ackLifecycleOutbox(env, {
+          subId: item.sub_id,
+          revision: item.revision,
+          kind: item.kind,
+          ok: false,
+          error: err?.message || String(err),
+          now: nowIso
+        });
+      }
+    }
+  }
+
+  return summary;
+}
+
+/**
  * 入口：被 Cron 触发的 scheduled() 调用。
  *
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
- * @param {{ isMinuteTick?: boolean }} [opts]
+ * @param {{ isMinuteTick?: boolean, now?: Date | string }} [opts]
  * @returns {Promise<import('../data/scheduler-logs.repo.js').SchedulerLogEntry|null>}
  */
 export async function checkExpiringSubscriptions(env, opts = {}) {
@@ -106,7 +211,19 @@ export async function checkExpiringSubscriptions(env, opts = {}) {
     const deliveryJobs = createDeliveryJobsRepository(env);
     const config = await getConfig(env);
     const timezone = config.TIMEZONE || 'UTC';
-    const now = getNowInTimezone(timezone);
+    const now = opts.now
+      ? {
+          ...getNowInTimezone(timezone),
+          utc: opts.now instanceof Date ? opts.now : new Date(opts.now)
+        }
+      : getNowInTimezone(timezone);
+
+    // 生命周期处理独立于通知窗口、渠道配置与提醒开关执行
+    try {
+      await processLifecycleExpirations(env, { config, timezone, now: now.utc });
+    } catch (err) {
+      console.error('[定时任务] 生命周期自动处理失败:', err);
+    }
     const nowMinuteStr = String(now.parts.minute).padStart(2, '0');
     const nowHm = `${now.hourString}:${nowMinuteStr}`;
     const isTopOfHour = now.parts.minute === 0;
@@ -191,6 +308,11 @@ export async function checkExpiringSubscriptions(env, opts = {}) {
 
     for (const subscription of subscriptions) {
       if (!subscription || !subscription.isActive) continue;
+      if (subscription.lifecycleState && subscription.lifecycleState !== 'normal') continue;
+      const mode = subscription.subscriptionMode || 'cycle';
+      // 永久模式无到期日，不参与到期解析、自动续订与到期提醒；未知模式跳过调度
+      if (mode === 'lifetime') continue;
+      if (mode !== 'cycle' && mode !== 'reset' && mode !== 'once') continue;
       activeCount++;
 
       let expiryDate = new Date(subscription.expiryDate);
@@ -199,8 +321,13 @@ export async function checkExpiringSubscriptions(env, opts = {}) {
       let daysDiff = getDaysBetween(now.utc, expiryDate, timezone);
       let hoursDiff = (expiryDate.getTime() - now.utc.getTime()) / MS_PER_HOUR;
 
-      // 自动续订：已过期 + autoRenew=true → 推进到期日并写支付记录（无论是否在通知时段都执行）
-      if (subscription.autoRenew && daysDiff < 0) {
+      // 已过期一次性订阅：skipAutoRenew，禁止进自动续订分支
+      if (mode === 'once' && daysDiff <= 0) {
+        if (daysDiff < 0) continue;
+      }
+
+      // 自动续订：仅 cycle/reset 且已过期 + autoRenew=true 推进到期日并写支付记录
+      if ((mode === 'cycle' || mode === 'reset') && subscription.autoRenew && daysDiff < 0) {
         const renewed = autoRenew(subscription, now.utc, timezone, config);
         if (renewed) {
           updatedSubsToSave.push(renewed.next);

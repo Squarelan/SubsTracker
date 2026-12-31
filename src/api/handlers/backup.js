@@ -24,6 +24,8 @@ import {
   readAllIconStatesIncludingDeleted
 } from '../../data/subscription-icons.repo.js';
 import { validateSubscriptionIcon } from '../../core/subscription-icon.js';
+import { SUBSCRIPTION_MODES, clientSupportsModesV1, isExtendedModeRecord, isValidCalendarDay } from '../../core/subscription-modes.js';
+import { exportLifecycleData, importLifecycleData } from '../../data/lifecycle.repo.js';
 import { SECRET_FIELDS } from './config.js';
 import { VERSION } from './extras.js';
 
@@ -144,7 +146,7 @@ export async function handleExportBackup(request, env) {
       );
     }
 
-    /** @type {Record<string, any>} */
+    const lifecycleExport = env?.SUBSCRIPTION_LIFECYCLE ? await exportLifecycleData(env) : null;
     const backup = {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -155,6 +157,15 @@ export async function handleExportBackup(request, env) {
       categories,
       subscriptions: cleanSubs,
       reminderRules,
+      ...(lifecycleExport?.ok
+        ? {
+            subscriptionLifecycleV1: {
+              version: 1,
+              records: lifecycleExport.records || [],
+              ledger: lifecycleExport.ledger || []
+            }
+          }
+        : {}),
       ...(iconExport.ok
         ? { subscriptionIconsV1: iconExport.items }
         : iconExport.bound
@@ -203,8 +214,22 @@ function validateSubscriptionEntry(sub, index) {
   if (typeof sub.name !== 'string' || !sub.name.trim()) {
     return `subscriptions[${index}] 缺少 name`;
   }
-  if (!sub.expiryDate || Number.isNaN(new Date(sub.expiryDate).getTime())) {
-    return `subscriptions[${index}] 缺少有效 expiryDate`;
+  const mode = sub.subscriptionMode || 'cycle';
+  if (typeof mode !== 'string' || !SUBSCRIPTION_MODES.includes(/** @type {any} */ (mode))) {
+    return `subscriptions[${index}] subscriptionMode 未知: ${mode}`;
+  }
+  if (mode === 'lifetime') {
+    if (sub.expiryDate !== null && sub.expiryDate !== undefined && sub.expiryDate !== '') {
+      return `subscriptions[${index}] 永久模式不能包含 expiryDate`;
+    }
+    sub.expiryDate = null;
+  } else {
+    if (!sub.expiryDate || Number.isNaN(new Date(sub.expiryDate).getTime())) {
+      return `subscriptions[${index}] 缺少有效 expiryDate`;
+    }
+    if (mode === 'once' && sub.expiryDay && !isValidCalendarDay(sub.expiryDay)) {
+      return `subscriptions[${index}] expiryDay 无效: ${sub.expiryDay}`;
+    }
   }
   // 归一化 amount：拒绝非有限数与负数，非法置 null
   const amount = sub.amount;
@@ -401,6 +426,21 @@ export async function handleImportBackup(request, env) {
     const rawBackup = body && body.backup ? body.backup : body;
     const mode = body && body.mode === 'replace' ? 'replace' : 'merge';
     const includeSecrets = !!(body && body.includeSecrets);
+    const modesV1Client = clientSupportsModesV1(request);
+
+    if (!modesV1Client && mode === 'replace' && env?.SUBSCRIPTION_LIFECYCLE) {
+      const existingAll = await subRepo.listAll(env).catch(() => []);
+      if (existingAll.some(isExtendedModeRecord)) {
+        return json(
+          {
+            success: false,
+            code: 'CLIENT_UPGRADE_REQUIRED',
+            message: '服务端包含一次性或永久订阅，请升级客户端后再执行覆盖恢复'
+          },
+          409
+        );
+      }
+    }
 
     const validated = validateBackup(rawBackup);
     if (!validated.ok) {
@@ -466,6 +506,26 @@ export async function handleImportBackup(request, env) {
           400
         );
       }
+    }
+
+    if (backup.subscriptionLifecycleV1 && env?.SUBSCRIPTION_LIFECYCLE) {
+      const lcSection = backup.subscriptionLifecycleV1;
+      const lcRecs = Array.isArray(lcSection.records) ? lcSection.records : [];
+      const lcLedger = Array.isArray(lcSection.ledger) ? lcSection.ledger : [];
+      const nowMs = Date.now();
+      // 已超恢复期限的回收项仅导入去标识化账本，不复活正文也不延长 purgeAt
+      const safeRecs = lcRecs.filter((r) => {
+        if (!r || !r.id) return false;
+        if (r.lifecycleState === 'trashed' && r.purgeAt && nowMs >= Date.parse(r.purgeAt)) {
+          return false;
+        }
+        return true;
+      });
+      await importLifecycleData(env, {
+        mode,
+        records: safeRecs,
+        ledger: lcLedger
+      });
     }
 
     if (mode === 'replace') {

@@ -20,6 +20,8 @@ import {
   getExpenseByCategory
 } from '../../core/currency.js';
 import { getCurrentTimeInTimezone, getDaysBetween } from '../../core/time.js';
+import { clientSupportsModesV1, isExtendedModeRecord, getLocalDayInTimezone } from '../../core/subscription-modes.js';
+import { listLifecycleLedger } from '../../data/lifecycle.repo.js';
 import * as schedulerLogsRepo from '../../data/scheduler-logs.repo.js';
 
 /**
@@ -84,10 +86,16 @@ function normalizeSchedulerEntry(entry) {
   };
 }
 
-async function handleDashboardStats(env, config) {
+async function handleDashboardStats(env, config, request = null) {
   try {
-    const subscriptions = await getAllSubscriptions(env);
+    const rawSubscriptions = await getAllSubscriptions(env);
+    const modesV1Client = clientSupportsModesV1(request);
+    const subscriptions = modesV1Client
+      ? rawSubscriptions
+      : rawSubscriptions.filter((s) => !isExtendedModeRecord(s));
     const timezone = (config && config.TIMEZONE) || 'UTC';
+    const ledgerRes = modesV1Client && env?.SUBSCRIPTION_LIFECYCLE ? await listLifecycleLedger(env) : { ok: false, entries: [] };
+    const ledgerEntries = ledgerRes.ok && Array.isArray(ledgerRes.entries) ? ledgerRes.entries : [];
 
     /** 从结构化日志库读最新调度状态，统一映射 schedulerStatus 与 schedulerStatusHistory */
     let schedulerStatus = null;
@@ -104,15 +112,23 @@ async function handleDashboardStats(env, config) {
 
     const { rates, source: ratesSource, provider: ratesProvider, date: ratesDate, updatedAt: ratesUpdatedAt } = await getDynamicRatesWithMeta(env);
     const now = getCurrentTimeInTimezone(timezone);
-    const monthlyExpense = calculateMonthlyExpense(subscriptions, timezone, rates);
-    const yearlyExpense = calculateYearlyExpense(subscriptions, timezone, rates);
+    const todayDay = getLocalDayInTimezone(now, timezone);
+    const monthlyExpense = calculateMonthlyExpense(subscriptions, timezone, rates, ledgerEntries);
+    const yearlyExpense = calculateYearlyExpense(subscriptions, timezone, rates, ledgerEntries);
     const recurringExpense = calculateRecurringExpense(subscriptions, rates);
-    const recentPayments = getRecentPayments(subscriptions, timezone, rates, now);
+    const recentPayments = getRecentPayments(subscriptions, timezone, rates, now, ledgerEntries);
     const upcomingRenewals = getUpcomingRenewals(subscriptions, timezone, rates, now);
-    const expenseByType = getExpenseByType(subscriptions, timezone, rates);
-    const expenseByCategory = getExpenseByCategory(subscriptions, timezone, rates);
+    const expenseByType = getExpenseByType(subscriptions, timezone, rates, ledgerEntries);
+    const expenseByCategory = getExpenseByCategory(subscriptions, timezone, rates, ledgerEntries);
 
-    const activeSubscriptions = subscriptions.filter((s) => s.isActive);
+    const activeSubscriptions = subscriptions.filter((s) => {
+      if (!s || !s.isActive) return false;
+      if (s.subscriptionMode === 'once') {
+        const expDay = s.expiryDay || getLocalDayInTimezone(s.expiryDate, timezone);
+        return !!(expDay && todayDay && expDay >= todayDay);
+      }
+      return true;
+    });
     const expiringSoon = upcomingRenewals.length;
 
     return new Response(
