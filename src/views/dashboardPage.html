@@ -150,7 +150,7 @@
       <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-wrap gap-2">
         <div class="flex items-center gap-2">
           <i class="fas fa-clock text-yellow-500"></i>
-          <h3 class="text-lg font-medium text-gray-900">即将续费</h3>
+          <h3 class="text-lg font-medium text-gray-900">7 天内到期（含今天）</h3>
         </div>
         <span class="px-3 py-1 bg-indigo-100 text-indigo-800 text-xs font-medium rounded-full whitespace-nowrap">未来7天</span>
       </div>
@@ -231,10 +231,87 @@
       }
     }
 
+    function parsePlainCalendarDay(raw) {
+      if (typeof raw !== 'string') return null;
+      const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+      const probe = new Date(Date.UTC(year, month - 1, day));
+      if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return null;
+      return { year, month, day };
+    }
+    function tzDayParts(dateObj, tz) {
+      try {
+        const dtf = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz || 'Asia/Shanghai',
+          hour12: false,
+          year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        const parts = dtf.formatToParts(dateObj);
+        const pick = t => Number((parts.find(x => x.type === t) || {}).value || 0);
+        return { year: pick('year'), month: pick('month'), day: pick('day') };
+      } catch {
+        return { year: dateObj.getUTCFullYear(), month: dateObj.getUTCMonth() + 1, day: dateObj.getUTCDate() };
+      }
+    }
+    function daysBetweenInTimezone(fromDate, toRaw, tz) {
+      const targetPlain = parsePlainCalendarDay(toRaw);
+      const fromParts = tzDayParts(fromDate, tz);
+      let toParts = targetPlain;
+      if (!toParts) {
+        const d = new Date(toRaw);
+        if (Number.isNaN(d.getTime())) return null;
+        toParts = tzDayParts(d, tz);
+      }
+      const fromSerial = Math.floor(Date.UTC(fromParts.year, fromParts.month - 1, fromParts.day) / 86400000);
+      const toSerial = Math.floor(Date.UTC(toParts.year, toParts.month - 1, toParts.day) / 86400000);
+      return toSerial - fromSerial;
+    }
+    function strictIntOrNull(val) {
+      if (val === null || val === undefined || typeof val === 'boolean') return null;
+      if (typeof val === 'number') return Number.isInteger(val) ? val : null;
+      if (typeof val === 'string') {
+        const t = val.trim();
+        if (!/^-?\d+$/.test(t)) return null;
+        const n = Number(t);
+        return Number.isSafeInteger(n) ? n : null;
+      }
+      return null;
+    }
+    function resolveUpcomingDays(s, tz, asOfDate) {
+      const rawDate = s.renewalDate || s.expiryDate || '';
+      if (rawDate) {
+        const computed = daysBetweenInTimezone(asOfDate, rawDate, tz);
+        if (computed !== null) return computed;
+      }
+      const d = strictIntOrNull(s.daysUntilRenewal);
+      if (d !== null) return d;
+      return strictIntOrNull(s.daysRemaining);
+    }
+    function formatUpcomingAmountHtml(s) {
+      const state = s.priceState;
+      const ccy = String(s.currency || 'CNY').toUpperCase();
+      const raw = s.amount;
+      const hasNumeric = raw !== null && raw !== undefined && typeof raw !== 'boolean' && !(typeof raw === 'string' && raw.trim() === '') && Number.isFinite(Number(raw));
+      const amt = hasNumeric ? Number(raw) : null;
+      if (state === 'unpriced') return '<div class="list-item-amount-muted">未定价</div>';
+      if (state === 'zero' && amt !== null) return `<div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${amt.toFixed(2)}</div>`;
+      if (state === 'priced' && amt !== null) {
+        return `<div class="list-item-amount-wrap"><div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${amt.toFixed(2)}</div>${ccy !== 'CNY' && Number(s.amountCNY) > 0 ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>` : ''}</div>`;
+      }
+      if (amt !== null && amt > 0) {
+        return `<div class="list-item-amount-wrap"><div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${amt.toFixed(2)}</div>${ccy !== 'CNY' && Number(s.amountCNY) > 0 ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>` : ''}</div>`;
+      }
+      return '<div class="list-item-amount-muted">价格待确认</div>';
+    }
     function formatDateOnly(iso, tz) {
-      if (!iso) return '-';
+      if (!iso) return '';
+      const plain = parsePlainCalendarDay(iso);
+      if (plain) {
+        return `${plain.year}/${plain.month}/${plain.day}`;
+      }
       const d = new Date(iso);
-      if (Number.isNaN(d.getTime())) return '-';
+      if (Number.isNaN(d.getTime())) return '';
       try {
         return tz ? d.toLocaleDateString('zh-CN', { timeZone: tz }) : d.toLocaleDateString('zh-CN');
       } catch {
@@ -463,6 +540,8 @@
           </div>
         `;
 
+        const asOfDate = data.asOf ? new Date(data.asOf) : new Date();
+        const safeAsOf = Number.isNaN(asOfDate.getTime()) ? new Date() : asOfDate;
         const rp = document.getElementById('recentPayments');
         rp.innerHTML = data.recentPayments.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">过去7天内没有支付记录</div></div>' :
         data.recentPayments.map(s => {
@@ -470,12 +549,15 @@
           const cnySub = ccy !== 'CNY' && Number(s.amountCNY) > 0
             ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>`
             : '';
+          const payDateRaw = s.paymentDate || s.date || '';
+          const payDateText = formatDateOnly(payDateRaw, displayTz) || '日期待确认';
+          const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
           return `
-          <div class="list-item">
+          <div class="list-item"${subAttr}>
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
               <div class="list-item-meta">
-                <span><i class="fas fa-calendar"></i> ${escapeHtml(formatDateOnly(s.paymentDate, displayTz))}</span>
+                <span><i class="fas fa-calendar"></i> ${escapeHtml(payDateText)}</span>
                 ${s.customType ? `<span class="list-item-badge">${escapeHtml(s.customType)}</span>` : ''}
               </div>
             </div>
@@ -490,22 +572,24 @@
         const ur = document.getElementById('upcomingRenewals');
         ur.innerHTML = data.upcomingRenewals.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">✅</div><div class="empty-state-text">未来7天内没有即将续费的订阅</div></div>' :
         data.upcomingRenewals.map(s => {
-          const days = Number(s.daysUntilRenewal) || 0;
-          const daysText = days <= 0 ? '今天到期' : `${days} 天后`;
-          const amt = Number(s.amount) || 0;
-          const ccy = String(s.currency || 'CNY').toUpperCase();
-          const amountHtml = amt > 0
-            ? `<div class="list-item-amount-wrap"><div class="list-item-amount">${escapeHtml(getSymbol(s.currency))}${amt.toFixed(2)}</div>${ccy !== 'CNY' && Number(s.amountCNY) > 0 ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>` : ''}</div>`
-            : '<div class="list-item-amount-muted">未设金额</div>';
+          const rawDate = s.renewalDate || s.expiryDate || '';
+          const dateText = formatDateOnly(rawDate, displayTz);
+          const days = resolveUpcomingDays(s, displayTz || 'Asia/Shanghai', safeAsOf);
+          const daysText = days === null
+            ? ''
+            : (days < 0 ? `已逾期 ${Math.abs(days)} 天` : (days === 0 ? '今天到期' : (days === 1 ? '明天到期' : `剩余 ${days} 天`)));
+          const metaParts = [];
+          if (dateText) metaParts.push(`<span><i class="fas fa-clock"></i> ${escapeHtml(dateText)}</span>`);
+          if (daysText) metaParts.push(`<span style="color:#f59e0b;font-weight:600">${escapeHtml(daysText)}</span>`);
+          if (metaParts.length === 0) metaParts.push('<span>到期日待确认</span>');
+          if (s.customType) metaParts.push(`<span class="list-item-badge">${escapeHtml(s.customType)}</span>`);
+          const amountHtml = formatUpcomingAmountHtml(s);
+          const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
           return `
-          <div class="list-item">
+          <div class="list-item"${subAttr}>
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
-              <div class="list-item-meta">
-                <span><i class="fas fa-clock"></i> ${escapeHtml(formatDateOnly(s.renewalDate, displayTz))}</span>
-                <span style="color:#f59e0b;font-weight:600">${escapeHtml(daysText)}</span>
-                ${s.customType ? `<span class="list-item-badge">${escapeHtml(s.customType)}</span>` : ''}
-              </div>
+              <div class="list-item-meta">${metaParts.join('')}</div>
             </div>
             ${amountHtml}
           </div>

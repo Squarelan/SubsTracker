@@ -103,28 +103,23 @@ async function handleDashboardStats(env, config) {
     }
 
     const { rates, source: ratesSource, provider: ratesProvider, date: ratesDate, updatedAt: ratesUpdatedAt } = await getDynamicRatesWithMeta(env);
+    const now = getCurrentTimeInTimezone(timezone);
     const monthlyExpense = calculateMonthlyExpense(subscriptions, timezone, rates);
     const yearlyExpense = calculateYearlyExpense(subscriptions, timezone, rates);
     const recurringExpense = calculateRecurringExpense(subscriptions, rates);
-    const recentPayments = getRecentPayments(subscriptions, timezone, rates);
-    const upcomingRenewals = getUpcomingRenewals(subscriptions, timezone, rates);
+    const recentPayments = getRecentPayments(subscriptions, timezone, rates, now);
+    const upcomingRenewals = getUpcomingRenewals(subscriptions, timezone, rates, now);
     const expenseByType = getExpenseByType(subscriptions, timezone, rates);
     const expenseByCategory = getExpenseByCategory(subscriptions, timezone, rates);
 
     const activeSubscriptions = subscriptions.filter((s) => s.isActive);
-    const now = getCurrentTimeInTimezone(timezone);
-    const expiringSoon = activeSubscriptions.filter((s) => {
-      if (!s.expiryDate) return false;
-      const expiryDate = new Date(s.expiryDate);
-      if (Number.isNaN(expiryDate.getTime())) return false;
-      const days = getDaysBetween(now, expiryDate, timezone);
-      return days >= 0 && days <= 7;
-    }).length;
+    const expiringSoon = upcomingRenewals.length;
 
     return new Response(
       JSON.stringify({
         success: true,
         data: {
+          asOf: now.toISOString(),
           monthlyExpense,
           yearlyExpense,
           recurringExpense,

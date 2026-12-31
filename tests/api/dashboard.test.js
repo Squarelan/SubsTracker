@@ -201,6 +201,36 @@ describe('GET /api/dashboard/stats (#210)', () => {
     const stats = await statsRes.json();
     expect(stats.data.monthlyExpense.amount).toBeGreaterThan(50);
   });
+
+  it('D0: 共用单次 now 并输出 subscriptionId、paymentId、asOf 与 priceState（区分 unpriced/zero/priced）', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T04:00:00.000Z')); // Asia/Shanghai 12:00
+    const cookie = await loginCookie();
+
+    await subRepo.save(env, { id: 'dup-a', name: '同名服务', isActive: true, expiryDate: '2026-12-30T16:00:00.000Z', amount: 12, currency: 'CNY', paymentHistory: [{ id: 'pay-dup-1', date: '2026-12-31T04:00:00.000Z', amount: 12, currency: 'CNY' }] });
+    await subRepo.save(env, { id: 'dup-b', name: '同名服务', isActive: true, expiryDate: '2026-12-31T16:00:00.000Z', amount: 0, currency: 'CNY', paymentHistory: [] });
+    await subRepo.save(env, { id: 'unpriced-null', name: '未定价Null', isActive: true, expiryDate: '2027-01-04T16:00:00.000Z', amount: null, currency: 'CNY', paymentHistory: [] });
+    await subRepo.save(env, { id: 'unpriced-empty', name: '未定价空串', isActive: true, expiryDate: '2027-01-06T16:00:00.000Z', amount: '', currency: 'CNY', paymentHistory: [] });
+    await subRepo.save(env, { id: 'inactive-sub', name: '停用项', isActive: false, expiryDate: '2027-01-01T16:00:00.000Z', amount: 9, currency: 'CNY', paymentHistory: [] });
+    await subRepo.save(env, { id: 'out-of-window', name: '第8天', isActive: true, expiryDate: '2027-01-07T16:00:00.000Z', amount: 9, currency: 'CNY', paymentHistory: [] });
+
+    const res = await app.request('/api/dashboard/stats', { headers: { Cookie: cookie } }, env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.asOf).toBe('2026-12-31T04:00:00.000Z');
+    expect(body.data.activeSubscriptions.expiringSoon).toBe(body.data.upcomingRenewals.length);
+    expect(body.data.upcomingRenewals).toHaveLength(4);
+    expect(body.data.upcomingRenewals.map((x) => [x.subscriptionId, x.daysUntilRenewal, x.priceState])).toEqual([
+      ['dup-a', 0, 'priced'],
+      ['dup-b', 1, 'zero'],
+      ['unpriced-null', 5, 'unpriced'],
+      ['unpriced-empty', 7, 'unpriced']
+    ]);
+    expect(body.data.recentPayments).toHaveLength(1);
+    expect(body.data.recentPayments[0].subscriptionId).toBe('dup-a');
+    expect(body.data.recentPayments[0].paymentId).toBe('pay-dup-1');
+    expect(body.data.recentPayments[0].paymentDate).toBe('2026-12-31T04:00:00.000Z');
+  });
 });
 
 describe('dashboardPage.html 模板回归检查', () => {

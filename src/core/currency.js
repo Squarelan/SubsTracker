@@ -227,8 +227,20 @@ function calculateRecurringExpense(subscriptions, rates) {
   return { monthly, yearly, pricedCount };
 }
 
-function getRecentPayments(subscriptions, timezone, rates) {
-  const now = getCurrentTimeInTimezone(timezone);
+function derivePriceState(rawAmount) {
+  if (rawAmount === null || rawAmount === undefined || typeof rawAmount === 'boolean') {
+    return 'unpriced';
+  }
+  if (typeof rawAmount === 'string' && rawAmount.trim() === '') {
+    return 'unpriced';
+  }
+  const num = Number(rawAmount);
+  if (!Number.isFinite(num) || num < 0) return 'unpriced';
+  return num === 0 ? 'zero' : 'priced';
+}
+
+function getRecentPayments(subscriptions, timezone, rates, injectedNow = null) {
+  const now = injectedNow instanceof Date ? injectedNow : getCurrentTimeInTimezone(timezone);
   const recentPayments = [];
   subscriptions.forEach(sub => {
     const paymentHistory = sub.paymentHistory || [];
@@ -240,6 +252,8 @@ function getRecentPayments(subscriptions, timezone, rates) {
       if (daysAgo >= 0 && daysAgo <= 7) {
         const currency = payment.currency || sub.currency || 'CNY';
         recentPayments.push({
+          subscriptionId: sub.id ?? null,
+          paymentId: payment.id ?? null,
           name: sub.name,
           amount: Number(payment.amount),
           currency,
@@ -254,8 +268,8 @@ function getRecentPayments(subscriptions, timezone, rates) {
   return recentPayments.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
 }
 
-function getUpcomingRenewals(subscriptions, timezone, rates) {
-  const now = getCurrentTimeInTimezone(timezone);
+function getUpcomingRenewals(subscriptions, timezone, rates, injectedNow = null) {
+  const now = injectedNow instanceof Date ? injectedNow : getCurrentTimeInTimezone(timezone);
   return subscriptions
     .filter(sub => {
       if (!sub || !sub.isActive || !sub.expiryDate) return false;
@@ -268,11 +282,14 @@ function getUpcomingRenewals(subscriptions, timezone, rates) {
       const renewalDate = new Date(sub.expiryDate);
       const daysUntilRenewal = getDaysBetween(now, renewalDate, timezone);
       const currency = sub.currency || 'CNY';
+      const priceState = derivePriceState(sub.amount);
       const numAmt = Number(sub.amount);
-      const amount = Number.isFinite(numAmt) && numAmt > 0 ? numAmt : 0;
+      const amount = priceState === 'priced' && Number.isFinite(numAmt) ? numAmt : 0;
       return {
+        subscriptionId: sub.id ?? null,
         name: sub.name,
         amount,
+        priceState,
         currency,
         ...(rates ? { amountCNY: convertToCNY(amount, currency, rates) } : {}),
         customType: sub.customType,
@@ -362,6 +379,7 @@ export {
   calculateRecurringExpense,
   getRecentPayments,
   getUpcomingRenewals,
+  derivePriceState,
   getExpenseByType,
   getExpenseByCategory
 };

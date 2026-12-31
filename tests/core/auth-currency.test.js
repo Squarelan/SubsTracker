@@ -208,6 +208,29 @@ describe('支出与即将续费边界', () => {
     const upcoming = getUpcomingRenewals(subs, 'Asia/Shanghai');
     expect(upcoming).toHaveLength(1);
     expect(upcoming[0].daysUntilRenewal).toBe(0);
+    expect(upcoming[0].subscriptionId).toBe('today');
+    expect(upcoming[0].priceState).toBe('priced');
+  });
+
+  it('getUpcomingRenewals 与 getRecentPayments 保留字段、支持注入 now 并区分 unpriced/zero/priced', () => {
+    const fixedNow = new Date('2026-12-31T04:00:00.000Z');
+    const subs = [
+      { id: 'u-empty', name: 'Empty', isActive: true, expiryDate: '2026-12-30T16:00:00.000Z', amount: '', currency: 'CNY', paymentHistory: [] },
+      { id: 'u-null', name: 'Null', isActive: true, expiryDate: '2026-12-31T16:00:00.000Z', amount: null, currency: 'CNY', paymentHistory: [] },
+      { id: 'u-zero', name: 'Zero', isActive: true, expiryDate: '2027-01-04T16:00:00.000Z', amount: 0, currency: 'CNY', paymentHistory: [{ id: 'p-1', date: '2026-12-31T04:00:00.000Z', amount: 15, currency: 'CNY' }] },
+      { id: 'u-zero-str', name: 'ZeroStr', isActive: true, expiryDate: '2027-01-06T16:00:00.000Z', amount: '0', currency: 'CNY', paymentHistory: [] }
+    ];
+    const upcoming = getUpcomingRenewals(subs, 'Asia/Shanghai', null, fixedNow);
+    expect(upcoming.map((x) => [x.subscriptionId, x.daysUntilRenewal, x.priceState])).toEqual([
+      ['u-empty', 0, 'unpriced'],
+      ['u-null', 1, 'unpriced'],
+      ['u-zero', 5, 'zero'],
+      ['u-zero-str', 7, 'zero']
+    ]);
+    const payments = getRecentPayments(subs, 'Asia/Shanghai', null, fixedNow);
+    expect(payments).toHaveLength(1);
+    expect(payments[0].subscriptionId).toBe('u-zero');
+    expect(payments[0].paymentId).toBe('p-1');
   });
 
   it('支付记录优先使用 payment.currency 且跳过非法日期，纯分隔符分类归入未分类', () => {
