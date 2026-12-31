@@ -1,4 +1,4 @@
-import catalog from '../../contracts/subscription-icons/v1/icon-catalog.v1.json' with { type: 'json' };
+import catalog from '../../contracts/subscription-icons/v1/icon-catalog.v1.json';
 
 export const ICON_CATALOG = Object.freeze(catalog);
 export const ICON_CONTRACT_VERSION = 1;

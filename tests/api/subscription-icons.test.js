@@ -245,6 +245,52 @@ describe('Subscription Icon Coordinator & API (W2)', () => {
     expect(untouched.iconState.resolved).toEqual({ mode: 'symbol', value: 'code', color: 'black' });
   });
 
+  it('batch-reads 5,000 subscriptions across SQL chunks without per-item fanout', async () => {
+    const cookie = await loginCookie();
+    const total = 5000;
+    const bulk = Array.from({ length: total }, (_, i) => ({
+      id: `stress-sub-${i}`,
+      name: i % 3 === 0 ? `GitHub ${i}` : (i % 3 === 1 ? `Netflix ${i}` : `Cloud ${i}`),
+      expiryDate: '2027-04-01T00:00:00.000Z',
+      amount: 12,
+      currency: 'CNY',
+      isActive: true,
+      autoRenew: true,
+      paymentHistory: []
+    }));
+    await subRepo.saveMany(env, bulk);
+
+    const targets = [
+      { id: 'stress-sub-0', icon: { v: 1, mode: 'symbol', value: 'sparkles', color: 'indigo' } },
+      { id: 'stress-sub-2499', icon: { v: 1, mode: 'character', value: '云', color: 'purple' } },
+      { id: 'stress-sub-4999', icon: { v: 1, mode: 'symbol', value: 'music', color: 'green' } }
+    ];
+    for (const t of targets) {
+      const r = await putIcon(cookie, t.id, {
+        expectedRevision: 0,
+        mutationId: `m-stress-${t.id}`,
+        icon: t.icon
+      });
+      expect(r.status).toBe(200);
+    }
+
+    const t0 = Date.now();
+    const listRes = await app.request('/api/subscriptions', { headers: { Cookie: cookie } }, env);
+    const elapsedMs = Date.now() - t0;
+    expect(listRes.status).toBe(200);
+    const list = await listRes.json();
+    expect(list).toHaveLength(total);
+    for (const t of targets) {
+      const item = list.find((s) => s.id === t.id);
+      expect(item?.iconState?.revision).toBe(1);
+      expect(item?.iconState?.icon).toEqual(t.icon);
+    }
+    const sampleAuto = list.find((s) => s.id === 'stress-sub-1');
+    expect(sampleAuto?.iconState?.revision).toBe(0);
+    expect(sampleAuto?.iconState?.resolved).toEqual({ mode: 'symbol', value: 'play', color: 'red' });
+    console.log(`[I14-5000] batch-read 5000 subscriptions completed in ${elapsedMs}ms`);
+  }, 60000);
+
   it('tombstones deleted subscriptions and unburies with higher revision on backup restore', async () => {
     const cookie = await loginCookie();
     const sub = await createSub(cookie, { name: 'Tombstone Sub' });
