@@ -45,7 +45,7 @@ describe('Web icon assets', () => {
       expect(png.getUint32(0)).toBe(0x89504e47);
       expect(png.getUint32(16)).toBe(size);
       expect(png.getUint32(20)).toBe(size);
-      expect(png.getUint8(25)).toBe(2);
+      expect(png.getUint8(25)).toBe(purpose === 'maskable' ? 2 : 6);
     }
     expect(new Set(manifest.icons.map(i => i.src)).size).toBe(3);
   });
