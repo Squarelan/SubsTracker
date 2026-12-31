@@ -5,6 +5,19 @@ import {
 
 const BATCH_FETCH_LIMIT = 400;
 const DO_INSTANCE_NAME = 'primary';
+const DEFAULT_COORDINATOR_TIMEOUT_MS = 8000;
+
+function resolveCoordinatorTimeoutMs(env) {
+  const raw = env?.ICON_COORDINATOR_TIMEOUT_MS;
+  if (raw === undefined || raw === null || raw === '') {
+    return DEFAULT_COORDINATOR_TIMEOUT_MS;
+  }
+  const parsed = Number.parseInt(String(raw), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_COORDINATOR_TIMEOUT_MS;
+  }
+  return Math.min(30000, Math.max(50, parsed));
+}
 
 function getIconCoordinatorStub(env) {
   if (!env?.ICON_COORDINATOR || env?.SUBSCRIPTION_ICONS_ENABLED === 'false') {
@@ -34,14 +47,43 @@ export function getIconCapability(env) {
   };
 }
 
-async function callCoordinator(stub, path, body) {
-  const response = await stub.fetch(`https://icon-coordinator.internal${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
+async function callCoordinator(stub, path, body, timeoutMs = DEFAULT_COORDINATOR_TIMEOUT_MS) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  const fetchPromise = (async () => {
+    const response = await stub.fetch(`https://icon-coordinator.internal${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    const data = await response.json();
+    return { status: response.status, data };
+  })();
+  // Prevent unhandled rejections if timeout wins the race and fetch rejects later.
+  fetchPromise.catch(() => {});
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (controller) {
+        try {
+          controller.abort();
+        } catch {
+          // ignore abort errors from mock stubs
+        }
+      }
+      reject(new Error(`icon_coordinator_timeout:${path}:${timeoutMs}ms`));
+    }, timeoutMs);
   });
-  const data = await response.json();
-  return { status: response.status, data };
+
+  try {
+    return await Promise.race([fetchPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 /**
@@ -84,6 +126,7 @@ export async function attachIconStatesToSubscriptions(env, subscriptions) {
     };
   }
 
+  const timeoutMs = resolveCoordinatorTimeoutMs(env);
   try {
     const ids = subscriptions.map((s) => s?.id).filter((id) => typeof id === 'string' && id);
     /** @type {Record<string, any>} */
@@ -91,7 +134,7 @@ export async function attachIconStatesToSubscriptions(env, subscriptions) {
 
     for (let i = 0; i < ids.length; i += BATCH_FETCH_LIMIT) {
       const chunk = ids.slice(i, i + BATCH_FETCH_LIMIT);
-      const { status, data } = await callCoordinator(stub, '/batch-read', { ids: chunk });
+      const { status, data } = await callCoordinator(stub, '/batch-read', { ids: chunk }, timeoutMs);
       if (status !== 200 || !data?.success) {
         throw new Error(`batch-read failed with status ${status}`);
       }
@@ -134,7 +177,12 @@ export async function getSubscriptionIconState(env, subscription) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, status: 503, code: 'icons_unavailable', message: '图标同步服务暂不可用' };
   try {
-    const { status, data } = await callCoordinator(stub, '/get', { id: subscription.id });
+    const { status, data } = await callCoordinator(
+      stub,
+      '/get',
+      { id: subscription.id },
+      resolveCoordinatorTimeoutMs(env),
+    );
     if (status !== 200 || !data?.success) {
       return { ok: false, status: 503, code: 'icons_unavailable', message: '图标同步服务暂不可用' };
     }
@@ -154,18 +202,31 @@ export async function putSubscriptionIconState(env, subscription, payload) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, status: 503, code: 'icons_unavailable', message: '图标同步服务暂不可用' };
   try {
-    const { status, data } = await callCoordinator(stub, '/put', {
-      id: subscription.id,
-      expectedRevision: payload.expectedRevision,
-      mutationId: payload.mutationId,
-      icon: payload.icon,
-      now: new Date().toISOString(),
-    });
+    const { status, data } = await callCoordinator(
+      stub,
+      '/put',
+      {
+        id: subscription.id,
+        expectedRevision: payload.expectedRevision,
+        mutationId: payload.mutationId,
+        icon: payload.icon,
+        now: new Date().toISOString(),
+      },
+      resolveCoordinatorTimeoutMs(env),
+    );
     if (status === 200 && data?.success) {
       return {
         ok: true,
         status: 200,
         iconState: buildIconStatePayload(data.state, subscription),
+      };
+    }
+    if (status >= 500) {
+      return {
+        ok: false,
+        status: 503,
+        code: 'icons_unavailable',
+        message: '图标同步服务暂不可用',
       };
     }
     return {
@@ -185,7 +246,12 @@ export async function beginDeleteIcon(env, id, opId) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, skipped: true };
   try {
-    await callCoordinator(stub, '/delete-begin', { id, opId, now: new Date().toISOString() });
+    await callCoordinator(
+      stub,
+      '/delete-begin',
+      { id, opId, now: new Date().toISOString() },
+      resolveCoordinatorTimeoutMs(env),
+    );
     return { ok: true };
   } catch (err) {
     console.error('[icons] delete-begin 失败:', err);
@@ -197,7 +263,12 @@ export async function commitDeleteIcon(env, id, opId) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, skipped: true };
   try {
-    await callCoordinator(stub, '/delete-commit', { id, opId, now: new Date().toISOString() });
+    await callCoordinator(
+      stub,
+      '/delete-commit',
+      { id, opId, now: new Date().toISOString() },
+      resolveCoordinatorTimeoutMs(env),
+    );
     return { ok: true };
   } catch (err) {
     console.error('[icons] delete-commit 失败:', err);
@@ -209,7 +280,12 @@ export async function abortDeleteIcon(env, id, opId) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, skipped: true };
   try {
-    await callCoordinator(stub, '/delete-abort', { id, opId });
+    await callCoordinator(
+      stub,
+      '/delete-abort',
+      { id, opId },
+      resolveCoordinatorTimeoutMs(env),
+    );
     return { ok: true };
   } catch (err) {
     console.error('[icons] delete-abort 失败:', err);
@@ -221,7 +297,12 @@ export async function exportAllSubscriptionIcons(env) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return { ok: false, bound: false, items: null };
   try {
-    const { status, data } = await callCoordinator(stub, '/export-all', {});
+    const { status, data } = await callCoordinator(
+      stub,
+      '/export-all',
+      {},
+      resolveCoordinatorTimeoutMs(env),
+    );
     if (status !== 200 || !data?.success || !Array.isArray(data.items)) {
       return { ok: false, bound: true, items: null };
     }
@@ -250,7 +331,12 @@ export async function restoreIconUnbury(env, id, { icon, mode }) {
   try {
     const body = { id, mode, now: new Date().toISOString() };
     if (icon !== undefined) body.icon = icon;
-    const { status, data } = await callCoordinator(stub, '/restore-unbury', body);
+    const { status, data } = await callCoordinator(
+      stub,
+      '/restore-unbury',
+      body,
+      resolveCoordinatorTimeoutMs(env),
+    );
     return { ok: status === 200 && data?.success === true, status, data };
   } catch (err) {
     console.error('[icons] restore-unbury 失败:', err);
@@ -261,14 +347,20 @@ export async function restoreIconUnbury(env, id, { icon, mode }) {
 export async function readAllIconStatesIncludingDeleted(env, ids) {
   const stub = getIconCoordinatorStub(env);
   if (!stub) return null;
+  const timeoutMs = resolveCoordinatorTimeoutMs(env);
   /** @type {Record<string, any>} */
   const map = Object.create(null);
   for (let i = 0; i < ids.length; i += BATCH_FETCH_LIMIT) {
     const chunk = ids.slice(i, i + BATCH_FETCH_LIMIT);
-    const { status, data } = await callCoordinator(stub, '/batch-read', {
-      ids: chunk,
-      includeDeleted: true,
-    });
+    const { status, data } = await callCoordinator(
+      stub,
+      '/batch-read',
+      {
+        ids: chunk,
+        includeDeleted: true,
+      },
+      timeoutMs,
+    );
     if (status !== 200 || !data?.success) {
       throw new Error(`batch-read failed with status ${status}`);
     }

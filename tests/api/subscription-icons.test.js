@@ -460,4 +460,164 @@ describe('Subscription Icon Coordinator & API (W2)', () => {
     );
     expect(putRes.status).toBe(503);
   });
+
+  it('degrades gracefully when icon batch-read times out without blocking list or bootstrap', async () => {
+    const cookie = await loginCookie();
+    const sub = await createSub(cookie, { name: 'SlowIcon Sub' });
+
+    const slowEnv = {
+      ...env,
+      ICON_COORDINATOR_TIMEOUT_MS: '50',
+      ICON_COORDINATOR: {
+        idFromName: () => 'primary',
+        get: () => ({
+          fetch: async (_url, init) => {
+            await new Promise((resolve, reject) => {
+              const t = setTimeout(resolve, 600);
+              if (init?.signal) {
+                init.signal.addEventListener('abort', () => {
+                  clearTimeout(t);
+                  reject(new Error('aborted'));
+                }, { once: true });
+              }
+            });
+            return new Response(JSON.stringify({ success: true, states: {} }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            });
+          }
+        })
+      }
+    };
+
+    const start = Date.now();
+    const bootRes = await app.request('/api/mobile/bootstrap', { headers: { Cookie: cookie } }, slowEnv);
+    const elapsedMs = Date.now() - start;
+    expect(bootRes.status).toBe(200);
+    expect(elapsedMs).toBeLessThan(450);
+
+    const boot = await bootRes.json();
+    expect(boot.data.capabilities.subscriptionIcons).toEqual({
+      version: 1,
+      catalog: 1,
+      writable: false,
+      unavailable: true
+    });
+    const found = boot.data.subscriptions.find((s) => s.id === sub.id);
+    expect(found).toBeDefined();
+    expect(found.name).toBe('SlowIcon Sub');
+    expect(found.iconState).toBeUndefined();
+
+    const listRes = await app.request('/api/subscriptions', { headers: { Cookie: cookie } }, slowEnv);
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    expect(listBody.data?.some((s) => s.id === sub.id) || listBody.some?.((s) => s.id === sub.id)).toBe(true);
+
+    const getIconRes = await app.request(`/api/subscriptions/${sub.id}/icon`, { headers: { Cookie: cookie } }, slowEnv);
+    expect(getIconRes.status).toBe(503);
+    expect((await getIconRes.json()).code).toBe('icons_unavailable');
+  });
+
+  it('isolates DO storage exceptions and HTTP 500 errors without corrupting subscription reads or CRUD', async () => {
+    const cookie = await loginCookie();
+    const sub = await createSub(cookie, { name: 'FaultIsolated Sub' });
+
+    const throwingEnv = {
+      ...env,
+      ICON_COORDINATOR: {
+        idFromName: () => 'primary',
+        get: () => ({
+          fetch: async () => {
+            throw new Error('DO storage fault: sqlite busy');
+          }
+        })
+      }
+    };
+
+    const http500Env = {
+      ...env,
+      ICON_COORDINATOR: {
+        idFromName: () => 'primary',
+        get: () => ({
+          fetch: async () => new Response(JSON.stringify({ success: false, message: 'internal error' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        })
+      }
+    };
+
+    for (const faultEnv of [throwingEnv, http500Env]) {
+      const bootRes = await app.request('/api/mobile/bootstrap', { headers: { Cookie: cookie } }, faultEnv);
+      expect(bootRes.status).toBe(200);
+      const boot = await bootRes.json();
+      expect(boot.data.capabilities.subscriptionIcons).toEqual({
+        version: 1,
+        catalog: 1,
+        writable: false,
+        unavailable: true
+      });
+      const found = boot.data.subscriptions.find((s) => s.id === sub.id);
+      expect(found?.name).toBe('FaultIsolated Sub');
+      expect(found?.iconState).toBeUndefined();
+
+      const getIconRes = await app.request(`/api/subscriptions/${sub.id}/icon`, { headers: { Cookie: cookie } }, faultEnv);
+      expect(getIconRes.status).toBe(503);
+      expect((await getIconRes.json()).code).toBe('icons_unavailable');
+
+      const putIconRes = await putIcon(
+        cookie,
+        sub.id,
+        {
+          expectedRevision: 0,
+          mutationId: 'm-fault-write',
+          icon: { v: 1, mode: 'symbol', value: 'cloud', color: 'blue' }
+        },
+        faultEnv
+      );
+      expect(putIconRes.status).toBe(503);
+      expect((await putIconRes.json()).code).toBe('icons_unavailable');
+    }
+
+    // Standard KV subscription CRUD remains healthy while DO throws
+    const createRes = await app.request(
+      '/api/subscriptions',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          name: 'DuringFault CRUD',
+          customType: 'dev',
+          category: '工具',
+          expiryDate: '2027-05-01',
+          amount: 15,
+          currency: 'CNY'
+        })
+      },
+      throwingEnv
+    );
+    expect(createRes.status).toBe(201);
+    const createdId = (await createRes.json()).subscription.id;
+    expect(await subRepo.getById(throwingEnv, createdId)).not.toBeNull();
+
+    const updateRes = await app.request(
+      `/api/subscriptions/${createdId}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ name: 'DuringFault Updated', expiryDate: '2027-05-01' })
+      },
+      throwingEnv
+    );
+    expect(updateRes.status).toBe(200);
+    expect((await subRepo.getById(throwingEnv, createdId)).name).toBe('DuringFault Updated');
+
+    const deleteRes = await app.request(
+      `/api/subscriptions/${createdId}`,
+      { method: 'DELETE', headers: { Cookie: cookie } },
+      throwingEnv
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(await subRepo.getById(throwingEnv, createdId)).toBeNull();
+  });
 });
