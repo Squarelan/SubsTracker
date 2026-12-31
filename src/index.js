@@ -14,6 +14,7 @@ import { checkExpiringSubscriptions } from './services/scheduler.js';
 export { ConfigCoordinator } from './services/config-coordinator.js';
 export { DeliveryCoordinator } from './services/delivery-coordinator.js';
 export { IconCoordinator } from './services/icon-coordinator.js';
+export { SubscriptionLifecycle } from './services/subscription-lifecycle.js';
 
 export default {
   fetch: app.fetch,

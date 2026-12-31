@@ -29,6 +29,9 @@ crons = ["* * * * *"]
 ENVIRONMENT = "production"
 REQUIRE_COORDINATORS = "true"
 SCHEDULER_ENABLED = "true"
+MODES_V1_ENABLED = "false"
+MODES_AUTOMATION_ENABLED = "false"
+MODES_PURGE_ENABLED = "false"
 
 [[durable_objects.bindings]]
 name = "CONFIG_COORDINATOR"
@@ -42,6 +45,10 @@ class_name = "DeliveryCoordinator"
 name = "ICON_COORDINATOR"
 class_name = "IconCoordinator"
 
+[[durable_objects.bindings]]
+name = "SUBSCRIPTION_LIFECYCLE"
+class_name = "SubscriptionLifecycle"
+
 [[migrations]]
 tag = "coordinators-v1"
 new_sqlite_classes = ["ConfigCoordinator", "DeliveryCoordinator"]
@@ -49,6 +56,10 @@ new_sqlite_classes = ["ConfigCoordinator", "DeliveryCoordinator"]
 [[migrations]]
 tag = "icon-coordinator-v1"
 new_sqlite_classes = ["IconCoordinator"]
+
+[[migrations]]
+tag = "subscription-lifecycle-v1"
+new_sqlite_classes = ["SubscriptionLifecycle"]
 
 [[routes]]
 pattern = "sub.sqdevs.de"
@@ -65,6 +76,9 @@ custom_domain = true
 ENVIRONMENT = "production"
 REQUIRE_COORDINATORS = "true"
 SCHEDULER_ENABLED = "true"
+MODES_V1_ENABLED = "false"
+MODES_AUTOMATION_ENABLED = "false"
+MODES_PURGE_ENABLED = "false"
 
 [[env.production.kv_namespaces]]
 binding = "SUBSCRIPTIONS_KV"
@@ -82,3 +96,7 @@ class_name = "DeliveryCoordinator"
 [[env.production.durable_objects.bindings]]
 name = "ICON_COORDINATOR"
 class_name = "IconCoordinator"
+
+[[env.production.durable_objects.bindings]]
+name = "SUBSCRIPTION_LIFECYCLE"
+class_name = "SubscriptionLifecycle"

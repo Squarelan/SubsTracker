@@ -27,6 +27,8 @@ import { resolveReminderSetting } from '../services/notify/reminder.js';
 import * as subRepo from './subscriptions.repo.js';
 import { addCategory } from './categories.js';
 import { CURRENCY_SYMBOLS } from '../core/currency-format.js';
+import { normalizeMode, calendarDayToUtcIso } from '../core/subscription-modes.js';
+import { upsertLifecycleRecord, getLifecycleRecord, hardDeleteLifecycleRecord } from './lifecycle.repo.js';
 
 const VALID_CURRENCIES = new Set(Object.keys(CURRENCY_SYMBOLS));
 
@@ -205,15 +207,117 @@ async function getSubscription(id, env) {
  * @param {any} env
  * @returns {Promise<{success: boolean, message?: string, subscription?: any}>}
  */
-async function createSubscription(subscription, env) {
+async function createSubscription(subscription, env, opts = {}) {
   try {
-    if (!subscription.name || !subscription.expiryDate) {
-      return { success: false, message: '缺少必填字段' };
+    if (!subscription || !subscription.name || !String(subscription.name).trim()) {
+      return { success: false, status: 400, code: 'INVALID_PAYLOAD', message: '缺少必填字段' };
     }
 
     const config = await getConfig(env);
     const timezone = config.TIMEZONE || 'Asia/Shanghai';
     const now = getNowInTimezone(timezone);
+    const requestedMode = subscription.subscriptionMode;
+    const isExtendedMode = requestedMode === 'once' || requestedMode === 'lifetime' ||
+      (requestedMode !== undefined && requestedMode !== null && requestedMode !== '' && requestedMode !== 'cycle' && requestedMode !== 'reset');
+
+    if (isExtendedMode || opts.useModesV1) {
+      const normalized = normalizeMode(subscription, null, {
+        now: now.utc,
+        timezone,
+        isCreate: true,
+        isV1: !!opts.useModesV1
+      });
+      if (!normalized.ok) {
+        return {
+          success: false,
+          status: normalized.status,
+          code: normalized.code,
+          field: normalized.field,
+          message: normalized.message
+        };
+      }
+      const val = normalized.value;
+      const id = crypto.randomUUID();
+      const payDay = val.initialPaymentDate || (val.startDate && val.startDate <= now.utc.toISOString() ? val.startDate : now.utc.toISOString());
+      const payIso = /^\d{4}-\d{2}-\d{2}$/.test(String(payDay))
+        ? (calendarDayToUtcIso(String(payDay), timezone) || now.utc.toISOString())
+        : String(payDay);
+      const currency = normalizeCurrency(val.currency);
+      const paymentHistory =
+        val.amount !== null && val.amount !== undefined
+          ? [
+              {
+                id: crypto.randomUUID(),
+                date: payIso,
+                amount: val.amount,
+                currency,
+                type: 'initial',
+                note: val.subscriptionMode === 'lifetime' ? '买断付款' : '一次性付款',
+                periodStart: val.startDate || payIso,
+                periodEnd: val.subscriptionMode === 'lifetime' ? null : val.expiryDate
+              }
+            ]
+          : [];
+      const newSub = {
+        id,
+        name: String(val.name).trim(),
+        subscriptionMode: val.subscriptionMode,
+        customType: typeof val.customType === 'string' ? val.customType : '',
+        category: typeof val.category === 'string' ? val.category.trim() : '',
+        startDate: val.startDate,
+        expiryDate: val.expiryDate,
+        expiryDay: val.expiryDay,
+        periodValue: val.periodValue,
+        periodUnit: val.periodUnit,
+        endOfMonth: val.endOfMonth,
+        notes: typeof val.notes === 'string' ? val.notes : '',
+        amount: val.amount,
+        currency,
+        lastPaymentDate: paymentHistory.length > 0 ? payIso : null,
+        paymentHistory,
+        isActive: val.isActive !== false,
+        autoRenew: val.autoRenew,
+        useLunar: val.useLunar,
+        expiryAction: val.expiryAction,
+        retentionDays: val.retentionDays,
+        reminderRules: val.subscriptionMode === 'lifetime' ? [] : (Array.isArray(val.reminderRules) ? val.reminderRules : []),
+        lifecycleState: 'normal',
+        revision: 1,
+        processedAt: null,
+        purgeAt: null,
+        createdAt: now.utc.toISOString()
+      };
+
+      if (env?.SUBSCRIPTION_LIFECYCLE) {
+        const up = await upsertLifecycleRecord(env, {
+          id,
+          actor: opts.actor || 'admin',
+          mutationId: typeof subscription.mutationId === 'string' ? subscription.mutationId : null,
+          expectedRevision: 0,
+          document: newSub,
+          now: now.utc.toISOString()
+        });
+        if (!up.ok) {
+          return {
+            success: false,
+            status: up.status || 503,
+            code: up.code || 'AUTOMATION_UNAVAILABLE',
+            currentRevision: up.currentRevision,
+            message: up.message || '写入生命周期存储失败'
+          };
+        }
+        if (newSub.category) await addCategory(env, newSub.category);
+        return { success: true, subscription: up.record?.document || newSub, replayed: !!up.replayed };
+      }
+
+      await subRepo.save(env, newSub);
+      if (newSub.category) await addCategory(env, newSub.category);
+      return { success: true, subscription: newSub };
+    }
+
+    if (!subscription.expiryDate) {
+      return { success: false, message: '缺少必填字段' };
+    }
     const todayMidnight = getTimezoneMidnightTimestamp(now.utc, timezone);
     const autoRenew = subscription.autoRenew !== false;
     const startDate = parseOptionalDateInTimezone(subscription.startDate, timezone);
@@ -342,20 +446,142 @@ async function createSubscription(subscription, env) {
  * @param {any} subscription
  * @param {any} env
  */
-async function updateSubscription(id, subscription, env) {
+async function updateSubscription(id, subscription, env, opts = {}) {
   try {
-    const existing = await subRepo.getById(env, id);
-    if (!existing) {
-      return { success: false, message: '订阅不存在' };
+    let existing = null;
+    if (env?.SUBSCRIPTION_LIFECYCLE) {
+      const lc = await getLifecycleRecord(env, id);
+      if (!lc.ok && lc.bound) {
+        return { success: false, status: 503, code: 'AUTOMATION_UNAVAILABLE', message: lc.message || '生命周期存储暂不可用' };
+      }
+      if (lc.ok && lc.record) {
+        if (lc.record.lifecycleState !== 'normal') {
+          return {
+            success: false,
+            status: 409,
+            code: 'STATE_CONFLICT',
+            currentRevision: lc.record.revision,
+            message: '已归档、回收站或已清理记录为只读，请先恢复后再编辑'
+          };
+        }
+        existing = lc.record.document;
+      }
     }
-
-    if (!subscription.name || !subscription.expiryDate) {
-      return { success: false, message: '缺少必填字段' };
+    if (!existing) {
+      existing = await subRepo.getById(env, id);
+    }
+    if (!existing) {
+      return { success: false, status: 404, code: 'NOT_FOUND', message: '订阅不存在' };
     }
 
     const config = await getConfig(env);
     const timezone = config.TIMEZONE || 'Asia/Shanghai';
     const now = getNowInTimezone(timezone);
+    const prevMode = existing.subscriptionMode || 'cycle';
+    const nextModeReq = subscription?.subscriptionMode;
+    const isExtendedUpdate =
+      prevMode === 'once' ||
+      prevMode === 'lifetime' ||
+      nextModeReq === 'once' ||
+      nextModeReq === 'lifetime' ||
+      (nextModeReq !== undefined && nextModeReq !== null && nextModeReq !== '' && nextModeReq !== 'cycle' && nextModeReq !== 'reset') ||
+      !!opts.useModesV1;
+
+    if (isExtendedUpdate) {
+      const normalized = normalizeMode(subscription, existing, {
+        now: now.utc,
+        timezone,
+        isCreate: false,
+        isV1: !!opts.useModesV1
+      });
+      if (!normalized.ok) {
+        return {
+          success: false,
+          status: normalized.status,
+          code: normalized.code,
+          field: normalized.field,
+          message: normalized.message
+        };
+      }
+      const val = normalized.value;
+      const {
+        iconState: _ignoredIconState,
+        icon: _ignoredIcon,
+        resolvedIcon: _ignoredResolvedIcon,
+        ...existingClean
+      } = existing;
+      const nextRules =
+        val.subscriptionMode === 'lifetime'
+          ? []
+          : (Array.isArray(val.reminderRules) ? val.reminderRules : (existing.reminderRules || []));
+      const mergedDoc = {
+        ...existingClean,
+        id,
+        name: String(val.name ?? existing.name ?? '').trim(),
+        subscriptionMode: val.subscriptionMode,
+        customType: val.customType !== undefined ? String(val.customType) : (existing.customType || ''),
+        category: val.category !== undefined ? String(val.category).trim() : (existing.category || ''),
+        startDate: val.startDate,
+        expiryDate: val.expiryDate,
+        expiryDay: val.expiryDay,
+        periodValue: val.periodValue,
+        periodUnit: val.periodUnit,
+        endOfMonth: val.endOfMonth,
+        notes: val.notes !== undefined ? String(val.notes) : (existing.notes || ''),
+        amount: val.amount,
+        currency: normalizeCurrency(val.currency !== undefined ? val.currency : existing.currency),
+        paymentHistory: [...(existing.paymentHistory || [])],
+        isActive: val.isActive !== undefined ? val.isActive !== false : existing.isActive !== false,
+        autoRenew: val.autoRenew,
+        useLunar: val.useLunar,
+        expiryAction: val.expiryAction,
+        retentionDays: val.retentionDays,
+        reminderRules: nextRules,
+        lifecycleState: 'normal',
+        revision: Number(existing.revision) || 0,
+        updatedAt: now.utc.toISOString()
+      };
+
+      if (env?.SUBSCRIPTION_LIFECYCLE) {
+        const up = await upsertLifecycleRecord(env, {
+          id,
+          actor: opts.actor || 'admin',
+          mutationId: typeof subscription.mutationId === 'string' ? subscription.mutationId : null,
+          expectedRevision: subscription.expectedRevision,
+          document: mergedDoc,
+          now: now.utc.toISOString()
+        });
+        if (!up.ok) {
+          return {
+            success: false,
+            status: up.status || 503,
+            code: up.code || 'AUTOMATION_UNAVAILABLE',
+            currentRevision: up.currentRevision,
+            message: up.message || '写入生命周期存储失败'
+          };
+        }
+        // 同步清理旧 KV 影子中的周期字段（协调器为唯一权威）
+        if (mergedDoc.category) await addCategory(env, mergedDoc.category);
+        return {
+          success: true,
+          subscription: up.record?.document || mergedDoc,
+          clearedReminderCount: normalized.clearedReminderCount,
+          replayed: !!up.replayed
+        };
+      }
+
+      await subRepo.save(env, mergedDoc);
+      if (mergedDoc.category) await addCategory(env, mergedDoc.category);
+      return {
+        success: true,
+        subscription: mergedDoc,
+        clearedReminderCount: normalized.clearedReminderCount
+      };
+    }
+
+    if (!subscription.name || !subscription.expiryDate) {
+      return { success: false, message: '缺少必填字段' };
+    }
     const todayMidnight = getTimezoneMidnightTimestamp(now.utc, timezone);
     const autoRenew = subscription.autoRenew !== undefined
       ? subscription.autoRenew
@@ -558,8 +784,16 @@ async function updateSubscription(id, subscription, env) {
  */
 async function deleteSubscription(id, env) {
   try {
-    const ok = await subRepo.deleteById(env, id);
-    if (!ok) return { success: false, message: '订阅不存在' };
+    const okKv = await subRepo.deleteById(env, id);
+    let okLc = false;
+    if (env?.SUBSCRIPTION_LIFECYCLE) {
+      const lc = await getLifecycleRecord(env, id);
+      if (lc.ok && lc.record && lc.record.lifecycleState === 'normal') {
+        await hardDeleteLifecycleRecord(env, id);
+        okLc = true;
+      }
+    }
+    if (!okKv && !okLc) return { success: false, message: '订阅不存在' };
     // 联动清理提醒规则，避免孤儿 reminder_rules:{id}
     try {
       const remindersRepo = await import('./reminders.repo.js');
@@ -589,7 +823,16 @@ async function deleteSubscription(id, env) {
 async function manualRenewSubscription(id, env, options = {}) {
   try {
     const subscription = await subRepo.getById(env, id);
-    if (!subscription) return { success: false, message: '订阅不存在' };
+    if (!subscription) return { success: false, status: 404, code: 'NOT_FOUND', message: '订阅不存在' };
+
+    if (subscription.subscriptionMode === 'once' || subscription.subscriptionMode === 'lifetime') {
+      return {
+        success: false,
+        status: 409,
+        code: 'MODE_NOT_RENEWABLE',
+        message: '一次性或永久订阅不支持续订'
+      };
+    }
 
     if (!subscription.periodValue || !subscription.periodUnit) {
       return { success: false, message: '订阅未设置续订周期' };

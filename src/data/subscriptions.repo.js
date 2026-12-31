@@ -1,5 +1,6 @@
 // @ts-check
 import { readKvBatch } from './kv.js';
+import { listAllLifecycleRecords, getLifecycleRecord } from './lifecycle.repo.js';
 /**
  * 订阅仓库
  *
@@ -72,12 +73,44 @@ async function writeIds(env, ids) {
  */
 export async function getById(env, id) {
   if (!id) return null;
+  if (env?.SUBSCRIPTION_LIFECYCLE) {
+    const lc = await getLifecycleRecord(env, id);
+    if (!lc.ok && lc.bound) {
+      throw new Error(lc.message || '生命周期存储暂不可用');
+    }
+    if (lc.ok && lc.record) {
+      if (lc.record.lifecycleState !== 'normal') {
+        return null;
+      }
+      return lc.record.document;
+    }
+  }
   const raw = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
   if (!raw) return null;
   try {
     return JSON.parse(raw);
   } catch (err) {
     console.error('[sub-repo] 反序列化失败:', id, err);
+    return null;
+  }
+}
+
+export async function getByIdIncludingNonNormal(env, id) {
+  if (!id) return null;
+  if (env?.SUBSCRIPTION_LIFECYCLE) {
+    const lc = await getLifecycleRecord(env, id);
+    if (!lc.ok && lc.bound) {
+      throw new Error(lc.message || '生命周期存储暂不可用');
+    }
+    if (lc.ok && lc.record) {
+      return lc.record.document;
+    }
+  }
+  const raw = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
     return null;
   }
 }
@@ -92,13 +125,35 @@ export async function getById(env, id) {
  * @returns {Promise<Object[]>}
  */
 export async function listAll(env) {
+  /** @type {Map<string, any>} */
+  const lifecycleById = new Map();
+  if (env?.SUBSCRIPTION_LIFECYCLE) {
+    const lc = await listAllLifecycleRecords(env);
+    if (!lc.ok && lc.bound) {
+      throw new Error(lc.message || '生命周期存储暂不可用');
+    }
+    if (lc.ok && Array.isArray(lc.records)) {
+      for (const rec of lc.records) {
+        if (rec && rec.id) lifecycleById.set(rec.id, rec);
+      }
+    }
+  }
+
   const ids = await listIds(env);
-  if (ids.length === 0) return [];
-  const keys = ids.map((id) => KEY_PREFIX + id);
-  const rawMap = await readKvBatch(env.SUBSCRIPTIONS_KV, keys);
+  const rawMap = ids.length > 0 ? await readKvBatch(env.SUBSCRIPTIONS_KV, ids.map((id) => KEY_PREFIX + id)) : new Map();
   /** @type {Object[]} */
   const items = [];
+  const seen = new Set();
+
   for (const id of ids) {
+    seen.add(id);
+    if (lifecycleById.has(id)) {
+      const rec = lifecycleById.get(id);
+      if (rec.lifecycleState === 'normal' && rec.document) {
+        items.push(rec.document);
+      }
+      continue;
+    }
     const raw = rawMap.get(KEY_PREFIX + id);
     if (!raw) continue;
     try {
@@ -106,6 +161,14 @@ export async function listAll(env) {
       if (parsed != null) items.push(parsed);
     } catch (err) {
       console.error('[sub-repo] 反序列化失败:', id, err);
+    }
+  }
+
+  // 包含仅存在于生命周期协调器中的正常记录
+  for (const [id, rec] of lifecycleById.entries()) {
+    if (seen.has(id)) continue;
+    if (rec.lifecycleState === 'normal' && rec.document) {
+      items.push(rec.document);
     }
   }
   return items;
@@ -148,12 +211,26 @@ export async function save(env, subscription) {
  */
 export async function saveMany(env, subs) {
   if (!Array.isArray(subs) || subs.length === 0) return;
+  let guarded = subs;
+  if (env?.SUBSCRIPTION_LIFECYCLE) {
+    const lc = await listAllLifecycleRecords(env);
+    if (lc.ok && Array.isArray(lc.records)) {
+      const nonNormalIds = new Set(
+        lc.records.filter((r) => r && r.lifecycleState !== 'normal').map((r) => r.id)
+      );
+      const managedNormalIds = new Set(
+        lc.records.filter((r) => r && r.lifecycleState === 'normal').map((r) => r.id)
+      );
+      guarded = subs.filter((s) => s && !nonNormalIds.has(s.id) && !managedNormalIds.has(s.id));
+    }
+  }
+  if (guarded.length === 0) return;
   await Promise.all(
-    subs.map((s) => env.SUBSCRIPTIONS_KV.put(KEY_PREFIX + s.id, JSON.stringify(s)))
+    guarded.map((s) => env.SUBSCRIPTIONS_KV.put(KEY_PREFIX + s.id, JSON.stringify(s)))
   );
   const idsExisting = await listIds(env);
   const set = new Set(idsExisting);
-  for (const s of subs) {
+  for (const s of guarded) {
     if (typeof s.id === 'string') set.add(s.id);
   }
   if (set.size !== idsExisting.length) {
