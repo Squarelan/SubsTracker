@@ -496,8 +496,15 @@ async function updateSubscription(id, subscription, env) {
           ? subscription.category.trim()
           : '';
 
+    const {
+      iconState: _ignoredIconState,
+      icon: _ignoredIcon,
+      resolvedIcon: _ignoredResolvedIcon,
+      ...existingClean
+    } = existing;
+
     const merged = {
-      ...existing,
+      ...existingClean,
       name: String(subscription.name).trim(),
       subscriptionMode: subscription.subscriptionMode || existing.subscriptionMode || 'cycle',
       customType:

@@ -25,7 +25,8 @@ export default defineWorkersConfig({
           bindings: { REQUIRE_COORDINATORS: 'true', SCHEDULER_ENABLED: 'true' },
           durableObjects: {
             CONFIG_COORDINATOR: { className: 'ConfigCoordinator', useSQLite: true },
-            DELIVERY_COORDINATOR: { className: 'DeliveryCoordinator', useSQLite: true }
+            DELIVERY_COORDINATOR: { className: 'DeliveryCoordinator', useSQLite: true },
+            ICON_COORDINATOR: { className: 'IconCoordinator', useSQLite: true }
           }
         },
         // 让生产环境用的 .html 文本 import 在测试中也能工作

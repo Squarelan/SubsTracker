@@ -17,6 +17,13 @@ import * as subRepo from '../../data/subscriptions.repo.js';
 import * as remindersRepo from '../../data/reminders.repo.js';
 import { getCategories } from '../../data/categories.js';
 import { putKVJson } from '../../data/kv.js';
+import {
+  exportAllSubscriptionIcons,
+  commitDeleteIcon,
+  restoreIconUnbury,
+  readAllIconStatesIncludingDeleted
+} from '../../data/subscription-icons.repo.js';
+import { validateSubscriptionIcon } from '../../core/subscription-icon.js';
 import { SECRET_FIELDS } from './config.js';
 import { VERSION } from './extras.js';
 
@@ -111,10 +118,33 @@ export async function handleExportBackup(request, env) {
 
     // 导出体不附带运行时附加字段
     const cleanSubs = subscriptions.map((sub) => {
-      const { reminderRules: _rr, reminderRulesSummary: _rs, ...rest } = sub || {};
+      const {
+        reminderRules: _rr,
+        reminderRulesSummary: _rs,
+        iconState: _is,
+        icon: _ic,
+        resolvedIcon: _ri,
+        ...rest
+      } = sub || {};
       return rest;
     });
 
+    const allowPartialIcons =
+      url.searchParams.get('allowPartialIcons') === '1' ||
+      url.searchParams.get('allowPartialIcons') === 'true';
+    const iconExport = await exportAllSubscriptionIcons(env);
+    if (iconExport.bound && !iconExport.ok && !allowPartialIcons) {
+      return json(
+        {
+          success: false,
+          code: 'icons_unavailable',
+          message: '图标同步服务暂不可用，无法生成完整备份（可显式传入 allowPartialIcons=1 仅导出业务数据）'
+        },
+        503
+      );
+    }
+
+    /** @type {Record<string, any>} */
     const backup = {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -124,7 +154,12 @@ export async function handleExportBackup(request, env) {
       config: buildExportConfig(config, includeSecrets),
       categories,
       subscriptions: cleanSubs,
-      reminderRules
+      reminderRules,
+      ...(iconExport.ok
+        ? { subscriptionIconsV1: iconExport.items }
+        : iconExport.bound
+          ? { iconsUnavailable: true }
+          : {})
     };
 
     return new Response(JSON.stringify(backup, null, 2), {
@@ -236,6 +271,32 @@ function validateBackup(raw) {
   ) {
     return { ok: false, message: '分类必须是字符串数组' };
   }
+  if (raw.subscriptionIconsV1 !== undefined) {
+    if (!Array.isArray(raw.subscriptionIconsV1)) {
+      return { ok: false, status: 422, message: 'subscriptionIconsV1 必须是数组' };
+    }
+    const seenIconIds = new Set();
+    for (let i = 0; i < raw.subscriptionIconsV1.length; i++) {
+      const entry = raw.subscriptionIconsV1[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return { ok: false, status: 422, message: `subscriptionIconsV1[${i}] 不是对象` };
+      }
+      const subId = entry.subscriptionId;
+      if (typeof subId !== 'string' || !subId.trim()) {
+        return { ok: false, status: 422, message: `subscriptionIconsV1[${i}] 缺少 subscriptionId` };
+      }
+      if (seenIconIds.has(subId)) {
+        return { ok: false, status: 422, message: `subscriptionIconsV1[${i}] 存在重复 subscriptionId: ${subId}` };
+      }
+      if (!seenIds.has(subId)) {
+        return { ok: false, status: 422, message: `subscriptionIconsV1[${i}] 指向不存在的订阅 ID: ${subId}` };
+      }
+      if (!validateSubscriptionIcon(entry.icon)) {
+        return { ok: false, status: 422, message: `subscriptionIconsV1[${i}] 图标对象不符合 v1 规范` };
+      }
+      seenIconIds.add(subId);
+    }
+  }
   return { ok: true, backup: raw };
 }
 
@@ -343,7 +404,10 @@ export async function handleImportBackup(request, env) {
 
     const validated = validateBackup(rawBackup);
     if (!validated.ok) {
-      return json({ success: false, message: /** @type {any} */ (validated).message }, 400);
+      return json(
+        { success: false, message: /** @type {any} */ (validated).message },
+        /** @type {any} */ (validated).status || 400
+      );
     }
     const backup = /** @type {any} */ (validated).backup;
 
@@ -365,7 +429,14 @@ export async function handleImportBackup(request, env) {
 
     // 先在内存中规范化提醒规则并同步 legacy 提醒字段，避免逐条回写引发大量 KV 子请求
     const subsToWrite = incomingSubs.map((sub) => {
-      const { reminderRules: inlineRules, reminderRulesSummary: _rs, ...rest } = sub;
+      const {
+        reminderRules: inlineRules,
+        reminderRulesSummary: _rs,
+        iconState: _is,
+        icon: _ic,
+        resolvedIcon: _ri,
+        ...rest
+      } = sub;
       let rules = Array.isArray(rulesMap[sub.id]) ? rulesMap[sub.id] : null;
       if (!rules && Array.isArray(inlineRules)) rules = inlineRules;
       if (rules !== null) {
@@ -412,6 +483,72 @@ export async function handleImportBackup(request, env) {
     if (mode === 'replace') {
       const removedIds = oldIdsBeforeReplace.filter((id) => !incomingIdSet.has(id));
       await Promise.all(removedIds.map((id) => remindersRepo.clearForSubscription(env, id)));
+      await Promise.all(removedIds.map((id) => commitDeleteIcon(env, id, `restore-replace-${id}`)));
+    }
+
+    // 恢复图标状态（权威来源为 IconCoordinator DO，不信任备份中的旧 revision）
+    const iconStats = {
+      applied: 0,
+      skipped: 0,
+      conflicts: 0,
+      failed: 0,
+      /** @type {Array<{ subscriptionId: string, reason: string }>} */
+      failedItems: []
+    };
+    const hasIconSection = Array.isArray(backup.subscriptionIconsV1);
+    /** @type {Map<string, any>} */
+    const incomingIconMap = new Map();
+    if (hasIconSection) {
+      for (const entry of backup.subscriptionIconsV1) {
+        incomingIconMap.set(entry.subscriptionId, entry.icon);
+      }
+    }
+    const existingIconStates = await readAllIconStatesIncludingDeleted(
+      env,
+      subsToWrite.map((s) => s.id)
+    ).catch(() => null);
+
+    if (existingIconStates !== null) {
+      for (const sub of subsToWrite) {
+        const current = existingIconStates[sub.id] || null;
+        if (incomingIconMap.has(sub.id)) {
+          const res = await restoreIconUnbury(env, sub.id, {
+            icon: incomingIconMap.get(sub.id),
+            mode: 'set'
+          });
+          if (res.ok) iconStats.applied++;
+          else {
+            iconStats.failed++;
+            iconStats.failedItems.push({ subscriptionId: sub.id, reason: 'write_failed' });
+          }
+        } else if (hasIconSection && mode === 'replace') {
+          if (current && (current.status === 'deleted' || current.revision > 0)) {
+            const res = await restoreIconUnbury(env, sub.id, { mode: 'reset' });
+            if (res.ok) iconStats.applied++;
+            else {
+              iconStats.failed++;
+              iconStats.failedItems.push({ subscriptionId: sub.id, reason: 'reset_failed' });
+            }
+          } else {
+            iconStats.skipped++;
+          }
+        } else if (current && current.status === 'deleted') {
+          // 同 ID 正式恢复时显式解除墓碑并分配更高版本
+          const res = await restoreIconUnbury(env, sub.id, { mode: 'unbury_keep' });
+          if (res.ok) iconStats.applied++;
+          else {
+            iconStats.failed++;
+            iconStats.failedItems.push({ subscriptionId: sub.id, reason: 'unbury_failed' });
+          }
+        } else {
+          iconStats.skipped++;
+        }
+      }
+    } else if (hasIconSection && incomingIconMap.size > 0) {
+      iconStats.failed = incomingIconMap.size;
+      for (const subId of incomingIconMap.keys()) {
+        iconStats.failedItems.push({ subscriptionId: subId, reason: 'icons_unavailable' });
+      }
     }
 
     // 分类
@@ -447,7 +584,8 @@ export async function handleImportBackup(request, env) {
         reminderRules: importedRules,
         categories: importedCategories,
         configRestored: !!backup.config,
-        secretsApplied: includeSecrets
+        secretsApplied: includeSecrets,
+        icons: iconStats
       }
     });
   } catch (error) {

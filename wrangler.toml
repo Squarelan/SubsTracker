@@ -38,9 +38,17 @@ class_name = "ConfigCoordinator"
 name = "DELIVERY_COORDINATOR"
 class_name = "DeliveryCoordinator"
 
+[[durable_objects.bindings]]
+name = "ICON_COORDINATOR"
+class_name = "IconCoordinator"
+
 [[migrations]]
 tag = "coordinators-v1"
 new_sqlite_classes = ["ConfigCoordinator", "DeliveryCoordinator"]
+
+[[migrations]]
+tag = "icon-coordinator-v1"
+new_sqlite_classes = ["IconCoordinator"]
 
 [[routes]]
 pattern = "sub.sqdevs.de"
@@ -70,3 +78,7 @@ class_name = "ConfigCoordinator"
 [[env.production.durable_objects.bindings]]
 name = "DELIVERY_COORDINATOR"
 class_name = "DeliveryCoordinator"
+
+[[env.production.durable_objects.bindings]]
+name = "ICON_COORDINATOR"
+class_name = "IconCoordinator"

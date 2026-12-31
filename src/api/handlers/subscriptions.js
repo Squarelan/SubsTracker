@@ -15,6 +15,14 @@ import { formatNotificationContent } from '../../services/notify/reminder.js';
 import { getNowInTimezone, getDaysBetween } from '../../core/time.js';
 import { extractTagsFromSubscriptions, parseJsonObject } from '../utils.js';
 import { acknowledgeRule, listForSubscriptionRaw, formatRulesSummary } from '../../data/reminders.repo.js';
+import {
+  attachIconStatesToSubscriptions,
+  getSubscriptionIconState,
+  putSubscriptionIconState,
+  beginDeleteIcon,
+  commitDeleteIcon,
+  abortDeleteIcon
+} from '../../data/subscription-icons.repo.js';
 
 async function testSingleSubscriptionNotification(id, env) {
   try {
@@ -69,7 +77,8 @@ async function handleSubscriptions(request, env, path) {
 
   if (path === '/subscriptions') {
     if (method === 'GET') {
-      const subscriptions = await getAllSubscriptions(env);
+      const rawSubscriptions = await getAllSubscriptions(env);
+      const { subscriptions } = await attachIconStatesToSubscriptions(env, rawSubscriptions);
       return new Response(JSON.stringify(subscriptions), { headers: { 'Content-Type': 'application/json' } });
     }
 
@@ -177,6 +186,69 @@ async function handleSubscriptions(request, env, path) {
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
     }
 
+    if (parts[2] === 'icon' && parts.length === 3 && (method === 'GET' || method === 'PUT')) {
+      let decodedId;
+      try {
+        decodedId = decodeURIComponent(id);
+      } catch {
+        return new Response(
+          JSON.stringify({ success: false, message: '订阅 ID 编码无效' }),
+          { status: 400, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+        );
+      }
+      const subscription = await getSubscription(decodedId, env);
+      if (!subscription) {
+        return new Response(
+          JSON.stringify({ success: false, message: '订阅不存在' }),
+          { status: 404, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+        );
+      }
+      if (method === 'GET') {
+        const iconResult = await getSubscriptionIconState(env, subscription);
+        if (!iconResult.ok) {
+          return new Response(
+            JSON.stringify({ success: false, code: iconResult.code, message: iconResult.message }),
+            { status: iconResult.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            subscriptionId: decodedId,
+            iconState: iconResult.iconState
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+        );
+      }
+      const parsed = await parseJsonObject(request);
+      if (!parsed.ok) {
+        return new Response(
+          JSON.stringify({ success: false, code: 'invalid_json', message: '请求体不是合法 JSON' }),
+          { status: 400, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+        );
+      }
+      const writeResult = await putSubscriptionIconState(env, subscription, parsed.data);
+      if (!writeResult.ok) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            code: writeResult.code,
+            message: writeResult.message,
+            ...(writeResult.current ? { current: writeResult.current } : {})
+          }),
+          { status: writeResult.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          subscriptionId: decodedId,
+          iconState: writeResult.iconState
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+      );
+    }
+
     // 禁止未识别的子路径（例如 DELETE /subscriptions/:id/payments）意外落入单条订阅增删改查
     if (parts.length !== 2) {
       return null;
@@ -190,7 +262,8 @@ async function handleSubscriptions(request, env, path) {
           { status: 404, headers: { 'Content-Type': 'application/json' } }
         );
       }
-      return new Response(JSON.stringify(subscription), { headers: { 'Content-Type': 'application/json' } });
+      const { subscriptions: enriched } = await attachIconStatesToSubscriptions(env, [subscription]);
+      return new Response(JSON.stringify(enriched[0] || subscription), { headers: { 'Content-Type': 'application/json' } });
     }
 
     if (method === 'PUT') {
@@ -220,7 +293,14 @@ async function handleSubscriptions(request, env, path) {
     }
 
     if (method === 'DELETE') {
+      const opId = crypto.randomUUID();
+      await beginDeleteIcon(env, id, opId);
       const result = await deleteSubscription(id, env);
+      if (result.success) {
+        await commitDeleteIcon(env, id, opId);
+      } else {
+        await abortDeleteIcon(env, id, opId);
+      }
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
     }
   }

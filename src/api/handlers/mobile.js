@@ -8,6 +8,7 @@
 import { getConfig } from '../../data/config.js';
 import { getCategories } from '../../data/categories.js';
 import { getAllSubscriptions } from '../../data/subscriptions.js';
+import { attachIconStatesToSubscriptions } from '../../data/subscription-icons.repo.js';
 import { buildSafeConfig } from './config.js';
 import { VERSION } from './extras.js';
 
@@ -18,10 +19,12 @@ import { VERSION } from './extras.js';
  */
 async function handleMobileBootstrap(env, preloadedConfig = null) {
   const config = preloadedConfig || (await getConfig(env));
-  const [categories, subscriptions] = await Promise.all([
+  const [categories, rawSubscriptions] = await Promise.all([
     getCategories(env),
     getAllSubscriptions(env)
   ]);
+  const { subscriptions, capability: iconCapability } =
+    await attachIconStatesToSubscriptions(env, rawSubscriptions);
 
   const safeConfig = buildSafeConfig(config);
   safeConfig.MCP_ENV_TOKEN_CONFIGURED =
@@ -40,7 +43,10 @@ async function handleMobileBootstrap(env, preloadedConfig = null) {
         timezone,
         config: safeConfig,
         categories,
-        subscriptions
+        subscriptions,
+        capabilities: {
+          subscriptionIcons: iconCapability
+        }
       }
     }),
     {
