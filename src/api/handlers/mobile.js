@@ -9,22 +9,37 @@ import { getConfig } from '../../data/config.js';
 import { getCategories } from '../../data/categories.js';
 import { getAllSubscriptions } from '../../data/subscriptions.js';
 import { attachIconStatesToSubscriptions } from '../../data/subscription-icons.repo.js';
+import { isModesV1Enabled, getLifecycleStatus } from '../../data/lifecycle.repo.js';
+import { buildModesCapability, clientSupportsModesV1, isExtendedModeRecord } from '../../core/subscription-modes.js';
 import { buildSafeConfig } from './config.js';
 import { VERSION } from './extras.js';
 
 /**
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, MCP_API_TOKEN?: string, SUBSCRIPTION_LIFECYCLE?: any, MODES_V1_ENABLED?: string }} env
  * @param {Record<string, any> | null} [preloadedConfig]
+ * @param {Request | null} [request]
  * @returns {Promise<Response>}
  */
-async function handleMobileBootstrap(env, preloadedConfig = null) {
+async function handleMobileBootstrap(env, preloadedConfig = null, request = null) {
   const config = preloadedConfig || (await getConfig(env));
   const [categories, rawSubscriptions] = await Promise.all([
     getCategories(env),
     getAllSubscriptions(env)
   ]);
+  const modesV1Client = clientSupportsModesV1(request);
+  const modesEnabled = isModesV1Enabled(env);
+  let automationReady = false;
+  if (modesEnabled && env?.SUBSCRIPTION_LIFECYCLE) {
+    const st = await getLifecycleStatus(env);
+    automationReady = !!st.ok && !!st.ready;
+  }
+
+  const hasExtended = rawSubscriptions.some(isExtendedModeRecord);
+  const visibleRaw = modesV1Client
+    ? rawSubscriptions
+    : rawSubscriptions.filter((s) => !isExtendedModeRecord(s));
   const { subscriptions, capability: iconCapability } =
-    await attachIconStatesToSubscriptions(env, rawSubscriptions);
+    await attachIconStatesToSubscriptions(env, visibleRaw);
 
   const safeConfig = buildSafeConfig(config);
   safeConfig.MCP_ENV_TOKEN_CONFIGURED =
@@ -33,25 +48,37 @@ async function handleMobileBootstrap(env, preloadedConfig = null) {
     typeof safeConfig.TIMEZONE === 'string' && safeConfig.TIMEZONE.trim()
       ? safeConfig.TIMEZONE.trim()
       : 'Asia/Shanghai';
+  const serverNow = new Date().toISOString();
+  const subscriptionModes = buildModesCapability({
+    automationReady,
+    timezone,
+    serverNow,
+    enabled: modesEnabled
+  });
 
   return new Response(
     JSON.stringify({
       success: true,
       data: {
         version: VERSION,
-        serverTime: new Date().toISOString(),
+        serverTime: serverNow,
         timezone,
         config: safeConfig,
         categories,
         subscriptions,
+        ...(hasExtended && !modesV1Client
+          ? { upgradeNotice: '服务端存在一次性或永久订阅，请升级客户端以查看和编辑全部模式' }
+          : {}),
         capabilities: {
-          subscriptionIcons: iconCapability
+          subscriptionIcons: iconCapability,
+          ...(subscriptionModes ? { subscriptionModes } : {})
         }
       }
     }),
     {
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        Vary: 'X-SubsTracker-Modes, Cookie, Authorization'
       }
     }
   );

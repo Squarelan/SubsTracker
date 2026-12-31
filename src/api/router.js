@@ -42,7 +42,12 @@ async function handleApiRequest(request, env) {
   }
 
   if (path === '/mobile/bootstrap' && method === 'GET') {
-    return handleMobileBootstrap(env, config);
+    return handleMobileBootstrap(env, config, request);
+  }
+
+  if (path === '/subscription-history' && method === 'GET') {
+    const { handleSubscriptionHistory } = await import('./handlers/subscription-history.js');
+    return handleSubscriptionHistory(request, env, config);
   }
 
   if (path === '/config') {
@@ -51,7 +56,7 @@ async function handleApiRequest(request, env) {
   }
 
   if (path === '/dashboard/stats' && method === 'GET') {
-    return handleDashboardStats(env, config);
+    return handleDashboardStats(env, config, request);
   }
 
   if (path === '/test-notification' && method === 'POST') {

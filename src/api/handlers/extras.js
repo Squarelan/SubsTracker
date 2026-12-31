@@ -129,6 +129,28 @@ export async function handleExtraRoutes(request, env, path) {
  * @param {string} [ruleId]
  */
 async function handleReminderRoute(request, env, method, subId, ruleId) {
+  // 校验生命周期与永久模式限制
+  if (method !== 'GET') {
+    const { getLifecycleRecord } = await import('../../data/lifecycle.repo.js');
+    if (env?.SUBSCRIPTION_LIFECYCLE) {
+      const lc = await getLifecycleRecord(env, subId);
+      if (lc.ok && lc.record) {
+        if (lc.record.lifecycleState !== 'normal') {
+          return json(
+            { success: false, code: 'STATE_CONFLICT', message: '已归档、回收站或已清理记录禁止修改提醒规则' },
+            409
+          );
+        }
+        if (lc.record.subscriptionMode === 'lifetime') {
+          return json(
+            { success: false, code: 'INVALID_MODE_FIELDS', field: 'reminderRules', message: '永久模式不允许配置到期提醒规则' },
+            422
+          );
+        }
+      }
+    }
+  }
+
   // GET /subscriptions/:id/reminders
   if (method === 'GET' && !ruleId) {
     const list = await remindersRepo.listForSubscription(env, subId);

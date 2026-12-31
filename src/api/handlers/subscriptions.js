@@ -23,6 +23,9 @@ import {
   commitDeleteIcon,
   abortDeleteIcon
 } from '../../data/subscription-icons.repo.js';
+import { clientSupportsModesV1, isExtendedModeRecord } from '../../core/subscription-modes.js';
+import { getLifecycleRecord } from '../../data/lifecycle.repo.js';
+import { handleRestoreSubscription } from './subscription-history.js';
 
 async function testSingleSubscriptionNotification(id, env) {
   try {
@@ -75,11 +78,19 @@ async function testSingleSubscriptionNotification(id, env) {
 async function handleSubscriptions(request, env, path) {
   const method = request.method;
 
+  const modesV1Client = clientSupportsModesV1(request);
+
   if (path === '/subscriptions') {
     if (method === 'GET') {
       const rawSubscriptions = await getAllSubscriptions(env);
-      const { subscriptions } = await attachIconStatesToSubscriptions(env, rawSubscriptions);
-      return new Response(JSON.stringify(subscriptions), { headers: { 'Content-Type': 'application/json' } });
+      const visible = modesV1Client ? rawSubscriptions : rawSubscriptions.filter((s) => !isExtendedModeRecord(s));
+      const { subscriptions } = await attachIconStatesToSubscriptions(env, visible);
+      return new Response(JSON.stringify(subscriptions), {
+        headers: {
+          'Content-Type': 'application/json',
+          Vary: 'X-SubsTracker-Modes, Cookie, Authorization'
+        }
+      });
     }
 
     if (method === 'POST') {
@@ -92,9 +103,18 @@ async function handleSubscriptions(request, env, path) {
           { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
       }
-      const result = await createSubscription(subscription, env);
-      // 创建成功后写入提醒规则，并同步 legacy 提醒字段（列表展示依赖）
-      if (result.success && result.subscription) {
+      if (!modesV1Client && isExtendedModeRecord(subscription)) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            code: 'CLIENT_UPGRADE_REQUIRED',
+            message: '请升级客户端后再创建一次性或永久订阅'
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      const result = await createSubscription(subscription, env, { useModesV1: modesV1Client });
+      if (result.success && result.subscription && result.subscription.subscriptionMode !== 'lifetime') {
         try {
           const remindersRepo = await import('../../data/reminders.repo.js');
           const { syncLegacyReminderFields } = await import('../../data/subscriptions.js');
@@ -103,15 +123,16 @@ async function handleSubscriptions(request, env, path) {
             : null;
           const rules = incoming !== null
             ? incoming.map(remindersRepo.normalizeRule)
-            : remindersRepo.defaultPresetRules();
+            : (result.subscription.subscriptionMode === 'once' ? [] : remindersRepo.defaultPresetRules());
           await remindersRepo.replaceForSubscription(env, result.subscription.id, rules);
           await syncLegacyReminderFields(env, result.subscription.id, rules);
         } catch (err) {
           console.error('[subscriptions] 写入提醒规则失败（订阅本身已创建）:', err);
         }
       }
+      const status = result.success ? 201 : (result.status || 400);
       return new Response(JSON.stringify(result), {
-        status: result.success ? 201 : 400,
+        status,
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -121,6 +142,10 @@ async function handleSubscriptions(request, env, path) {
     const parts = path.split('/').filter(Boolean); // ['subscriptions', id, ...]
     const id = parts[1];
     if (!id) return null;
+
+    if (parts[2] === 'restore' && parts.length === 3 && method === 'POST') {
+      return handleRestoreSubscription(request, env, id);
+    }
 
     if (parts[2] === 'toggle-status' && parts.length === 3 && method === 'POST') {
       const parsed = await parseJsonObject(request);
@@ -132,7 +157,7 @@ async function handleSubscriptions(request, env, path) {
       }
       const result = await toggleSubscriptionStatus(id, parsed.data.isActive, env);
       return new Response(JSON.stringify(result), {
-        status: result.success ? 200 : 400,
+        status: result.success ? 200 : (result.status || 400),
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -156,7 +181,10 @@ async function handleSubscriptions(request, env, path) {
       const parsed = await parseJsonObject(request);
       const options = parsed.ok ? parsed.data : {};
       const result = await manualRenewSubscription(id, env, options);
-      return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify(result), {
+        status: result.success ? 200 : (result.status || 400),
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     if (parts[2] === 'payments' && parts.length === 3 && method === 'GET') {
@@ -262,8 +290,23 @@ async function handleSubscriptions(request, env, path) {
           { status: 404, headers: { 'Content-Type': 'application/json' } }
         );
       }
+      if (!modesV1Client && isExtendedModeRecord(subscription)) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            code: 'CLIENT_UPGRADE_REQUIRED',
+            message: '请升级客户端后查看或编辑此订阅'
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       const { subscriptions: enriched } = await attachIconStatesToSubscriptions(env, [subscription]);
-      return new Response(JSON.stringify(enriched[0] || subscription), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify(enriched[0] || subscription), {
+        headers: {
+          'Content-Type': 'application/json',
+          Vary: 'X-SubsTracker-Modes, Cookie, Authorization'
+        }
+      });
     }
 
     if (method === 'PUT') {
@@ -276,23 +319,56 @@ async function handleSubscriptions(request, env, path) {
           { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
       }
-      const result = await updateSubscription(id, subscription, env);
-      // 与创建路径对称：若 body 带 reminderRules 则整体替换并同步 legacy
-      if (result.success && Array.isArray(subscription.reminderRules)) {
+      if (!modesV1Client) {
+        const lcExisting = env?.SUBSCRIPTION_LIFECYCLE ? await getLifecycleRecord(env, id) : null;
+        const rawExisting = lcExisting?.ok && lcExisting?.record ? lcExisting.record.document : await getSubscription(id, env);
+        if (isExtendedModeRecord(rawExisting) || isExtendedModeRecord(subscription)) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              code: 'CLIENT_UPGRADE_REQUIRED',
+              message: '请升级客户端后再修改一次性或永久订阅'
+            }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
+      const result = await updateSubscription(id, subscription, env, { useModesV1: modesV1Client });
+      if (result.success) {
         try {
           const remindersRepo = await import('../../data/reminders.repo.js');
           const { syncLegacyReminderFields } = await import('../../data/subscriptions.js');
-          const rules = subscription.reminderRules.map(remindersRepo.normalizeRule);
-          await remindersRepo.replaceForSubscription(env, id, rules);
-          await syncLegacyReminderFields(env, id, rules);
+          if (result.subscription?.subscriptionMode === 'lifetime') {
+            await remindersRepo.replaceForSubscription(env, id, []);
+          } else if (Array.isArray(subscription.reminderRules)) {
+            const rules = subscription.reminderRules.map(remindersRepo.normalizeRule);
+            await remindersRepo.replaceForSubscription(env, id, rules);
+            await syncLegacyReminderFields(env, id, rules);
+          }
         } catch (err) {
           console.error('[subscriptions] 更新提醒规则失败（订阅本体已更新）:', err);
         }
       }
-      return new Response(JSON.stringify(result), { status: result.success ? 200 : 400, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify(result), {
+        status: result.success ? 200 : (result.status || 400),
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     if (method === 'DELETE') {
+      if (!modesV1Client && env?.SUBSCRIPTION_LIFECYCLE) {
+        const lcExisting = await getLifecycleRecord(env, id);
+        if (lcExisting.ok && lcExisting.record && isExtendedModeRecord(lcExisting.record.document)) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              code: 'CLIENT_UPGRADE_REQUIRED',
+              message: '请升级客户端后再操作一次性或永久订阅'
+            }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
       const opId = crypto.randomUUID();
       await beginDeleteIcon(env, id, opId);
       const result = await deleteSubscription(id, env);
