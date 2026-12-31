@@ -31,7 +31,7 @@ function json(data, status = 200) {
  * @param {any} [preloadedConfig]
  */
 export async function handleSubscriptionHistory(request, env, preloadedConfig = null) {
-  if (!isModesV1Enabled(env)) {
+  if (!isModesV1Enabled(env) && !env?.SUBSCRIPTION_LIFECYCLE) {
     return json({ success: false, code: 'MODES_DISABLED', message: '订阅模式功能暂未启用' }, 503);
   }
   const url = new URL(request.url);
@@ -86,7 +86,7 @@ export async function handleSubscriptionHistory(request, env, preloadedConfig = 
  * @param {string} [actor]
  */
 export async function handleRestoreSubscription(request, env, id, actor = 'admin') {
-  if (!isModesV1Enabled(env)) {
+  if (!isModesV1Enabled(env) && !env?.SUBSCRIPTION_LIFECYCLE) {
     return json({ success: false, code: 'MODES_DISABLED', message: '订阅模式功能暂未启用' }, 503);
   }
   let body = {};

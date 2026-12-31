@@ -28,7 +28,7 @@ import * as subRepo from './subscriptions.repo.js';
 import { addCategory } from './categories.js';
 import { CURRENCY_SYMBOLS } from '../core/currency-format.js';
 import { normalizeMode, calendarDayToUtcIso } from '../core/subscription-modes.js';
-import { upsertLifecycleRecord, getLifecycleRecord, hardDeleteLifecycleRecord } from './lifecycle.repo.js';
+import { isModesV1Enabled, upsertLifecycleRecord, getLifecycleRecord, hardDeleteLifecycleRecord } from './lifecycle.repo.js';
 
 const VALID_CURRENCIES = new Set(Object.keys(CURRENCY_SYMBOLS));
 
@@ -220,6 +220,9 @@ async function createSubscription(subscription, env, opts = {}) {
     const isExtendedMode = requestedMode === 'once' || requestedMode === 'lifetime' ||
       (requestedMode !== undefined && requestedMode !== null && requestedMode !== '' && requestedMode !== 'cycle' && requestedMode !== 'reset');
 
+    if (isExtendedMode && !isModesV1Enabled(env)) {
+      return { success: false, status: 503, code: 'MODES_DISABLED', message: '新订阅模式写入已暂停' };
+    }
     if (isExtendedMode || opts.useModesV1) {
       const normalized = normalizeMode(subscription, null, {
         now: now.utc,
@@ -486,6 +489,14 @@ async function updateSubscription(id, subscription, env, opts = {}) {
       nextModeReq === 'lifetime' ||
       (nextModeReq !== undefined && nextModeReq !== null && nextModeReq !== '' && nextModeReq !== 'cycle' && nextModeReq !== 'reset') ||
       !!opts.useModesV1;
+
+    const nextIsExtended =
+      nextModeReq === 'once' ||
+      nextModeReq === 'lifetime' ||
+      (nextModeReq !== undefined && nextModeReq !== null && nextModeReq !== '' && nextModeReq !== 'cycle' && nextModeReq !== 'reset');
+    if ((nextIsExtended || prevMode === 'once' || prevMode === 'lifetime') && !isModesV1Enabled(env)) {
+      return { success: false, status: 503, code: 'MODES_DISABLED', message: '新订阅模式写入已暂停' };
+    }
 
     if (isExtendedUpdate) {
       const normalized = normalizeMode(subscription, existing, {

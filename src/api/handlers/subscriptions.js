@@ -23,7 +23,7 @@ import {
   commitDeleteIcon,
   abortDeleteIcon
 } from '../../data/subscription-icons.repo.js';
-import { clientSupportsModesV1, isExtendedModeRecord } from '../../core/subscription-modes.js';
+import { clientSupportsModesV1, getLocalDayInTimezone, isExtendedModeRecord, projectMode } from '../../core/subscription-modes.js';
 import { getLifecycleRecord } from '../../data/lifecycle.repo.js';
 import { handleRestoreSubscription } from './subscription-history.js';
 
@@ -301,7 +301,21 @@ async function handleSubscriptions(request, env, path) {
         );
       }
       const { subscriptions: enriched } = await attachIconStatesToSubscriptions(env, [subscription]);
-      return new Response(JSON.stringify(enriched[0] || subscription), {
+      const baseItem = enriched[0] || subscription;
+      let responseBody = baseItem;
+      if (modesV1Client) {
+        const cfg = await getConfig(env).catch(() => null);
+        const todayDay = getLocalDayInTimezone(new Date(), cfg?.TIMEZONE || 'Asia/Shanghai');
+        const proj = projectMode(baseItem, todayDay);
+        responseBody = {
+          ...baseItem,
+          canRenew: proj.renewable,
+          isRecurring: proj.recurring,
+          canScheduleExpiry: proj.canScheduleExpiry,
+          canRestore: proj.canRestore
+        };
+      }
+      return new Response(JSON.stringify(responseBody), {
         headers: {
           'Content-Type': 'application/json',
           Vary: 'X-SubsTracker-Modes, Cookie, Authorization'
