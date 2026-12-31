@@ -121,7 +121,7 @@ export async function handleRestoreSubscription(request, env, id, actor = 'admin
 
   // 若图标曾被标记墓碑，仅解除墓碑而不覆盖原有图标偏好
   try {
-    await restoreIconUnbury(env, id, {});
+    await restoreIconUnbury(env, id, { mode: 'keep' });
   } catch (err) {
     console.warn('[restore] 图标解墓碑失败（记录已恢复）:', err);
   }

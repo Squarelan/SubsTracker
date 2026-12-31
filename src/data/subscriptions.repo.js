@@ -27,7 +27,7 @@ const KEY_PREFIX = 'sub:';
 /**
  * 读取订阅 ID 列表（索引）。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @returns {Promise<string[]>}
  */
 export async function listIds(env) {
@@ -48,7 +48,7 @@ export async function listIds(env) {
 /**
  * 写回订阅 ID 列表（索引）。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string[]} ids
  */
 async function writeIds(env, ids) {
@@ -67,7 +67,7 @@ async function writeIds(env, ids) {
 /**
  * 根据 ID 读取单条订阅。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string} id
  * @returns {Promise<Object|null>}
  */
@@ -121,7 +121,7 @@ export async function getByIdIncludingNonNormal(env, id) {
  * 实现：先读索引，再 Promise.all 并发拿单个订阅；缺失的项被过滤。
  * 对 N 数十量级仍亚秒级。N 上千时建议分批或改用分页接口。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @returns {Promise<Object[]>}
  */
 export async function listAll(env) {
@@ -180,7 +180,7 @@ export async function listAll(env) {
  * - 若 ID 不在索引中：写 sub:{id} 并 append 到索引
  * - 若 ID 已存在：仅写 sub:{id}（不动索引，避免不必要的 RPC）
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {Object} subscription 必须包含 string 类型的 id
  * @returns {Promise<Object>} 写入后的对象
  */
@@ -206,7 +206,7 @@ export async function save(env, subscription) {
  *
  * 顺序保留；并发写入单条，最后统一写一次索引。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {Object[]} subs
  */
 export async function saveMany(env, subs) {
@@ -241,7 +241,7 @@ export async function saveMany(env, subs) {
 /**
  * 删除一条订阅（同时从索引中移除）。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string} id
  * @returns {Promise<boolean>} true 表示确实存在并已删除
  */
@@ -269,7 +269,7 @@ export async function deleteById(env, id) {
  *
  * 流程：先清旧的 sub:{id}（按当前索引），再写新数据。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {Object[]} subs
  */
 export async function replaceAll(env, subs) {

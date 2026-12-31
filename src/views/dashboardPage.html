@@ -201,9 +201,11 @@
   </div>
 
   <script>
-    // 统一 API 请求封装：401 自动跳转登录页
+    // 统一 API 请求封装：附带 X-SubsTracker-Modes: 1，401 自动跳转登录页
     async function apiFetch(url, options) {
-      const response = await fetch(url, options);
+      const opts = Object.assign({}, options || {});
+      opts.headers = Object.assign({ 'X-SubsTracker-Modes': '1' }, opts.headers || {});
+      const response = await fetch(url, opts);
       if (response.status === 401) {
         window.location.href = '/';
         throw new Error('AUTH_EXPIRED');
@@ -551,15 +553,18 @@
             : '';
           const payDateRaw = s.paymentDate || s.date || '';
           const payDateText = formatDateOnly(payDateRaw, displayTz) || '日期待确认';
-        const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
+          const isPurged = s.subscriptionPurged === true;
+          const subAttr = (!isPurged && s.subscriptionId) ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
+          const purgedBadge = isPurged ? '<span class="list-item-badge" style="background:var(--fill-2);color:var(--secondary-text-color)">原订阅已清理</span>' : '';
           return `
-          <div class="list-item"${subAttr}>
+          <div class="list-item"${subAttr}${isPurged ? ' data-readonly="true"' : ''}>
             <span class="dash-icon-slot" data-icon-list="recent" data-icon-idx="${rpIdx}"></span>
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
               <div class="list-item-meta">
                 <span><i class="fas fa-calendar"></i> ${escapeHtml(payDateText)}</span>
                 ${s.customType ? `<span class="list-item-badge">${escapeHtml(s.customType)}</span>` : ''}
+                ${purgedBadge}
               </div>
             </div>
             <div class="list-item-amount-wrap">
@@ -584,6 +589,7 @@
           if (daysText) metaParts.push(`<span style="color:#f59e0b;font-weight:600">${escapeHtml(daysText)}</span>`);
           if (metaParts.length === 0) metaParts.push('<span>到期日待确认</span>');
           if (s.customType) metaParts.push(`<span class="list-item-badge">${escapeHtml(s.customType)}</span>`);
+          if (s.subscriptionMode === 'once') metaParts.push('<span class="list-item-badge">一次性 · 查看</span>');
           const amountHtml = formatUpcomingAmountHtml(s);
           const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
           return `

@@ -453,6 +453,8 @@
                 <option value="">全部模式</option>
                 <option value="cycle">循环订阅</option>
                 <option value="reset">到期重置</option>
+                <option value="once">一次性</option>
+                <option value="lifetime">永久买断</option>
               </select>
             </div>
             <div class="sm:w-32">
@@ -476,6 +478,9 @@
           <input type="checkbox" id="listShowLunar" class="form-checkbox h-4 w-4 text-indigo-600 flex-shrink-0">
           <span class="text-gray-700">显示农历</span>
         </label>
+        <button type="button" id="openHistoryModalBtn" class="btn-secondary px-3.5 py-2 rounded-md text-sm font-medium flex items-center flex-shrink-0" title="查看已归档或回收站中的订阅">
+          <i class="fas fa-box-archive mr-2"></i>历史记录
+        </button>
         <button id="addSubscriptionBtn" class="btn-primary text-white px-4 py-2 rounded-md text-sm font-medium flex items-center flex-shrink-0">
           <i class="fas fa-plus mr-2"></i>添加新订阅
         </button>
@@ -592,22 +597,36 @@
             <select id="subscriptionMode" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white h-10">
               <option value="cycle" selected>📅 循环订阅</option>
               <option value="reset">⏳ 到期重置</option>
+              <option value="once">🎫 一次性</option>
+              <option value="lifetime">♾️ 永久买断</option>
             </select>
             <p class="mt-1 text-xs text-gray-500 leading-relaxed">
-              <strong>循环</strong>：未过期续订时从当前到期日接续（如会员续费）；
-              <strong>重置</strong>：从支付日重新起算周期（如保号卡按充值日算）。
+              <strong>循环</strong>：接续当前到期日；<strong>重置</strong>：从支付日重算；
+              <strong>一次性</strong>：到期后不续订，可设删除/归档/保留；<strong>永久</strong>：无到期日与提醒，仅计实付。
             </p>
+            <div id="onceExpiryActionWrap" class="hidden mt-2 p-3 rounded-md border border-indigo-200 bg-indigo-50/40">
+              <label for="expiryAction" class="block text-sm font-medium text-gray-700 mb-1">一次性过期处理</label>
+              <select id="expiryAction" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white h-10">
+                <option value="delete">自动删除（移入回收站，7 天内可恢复）</option>
+                <option value="archive">自动归档（永久保留历史，可恢复）</option>
+                <option value="keep">保留记录（显示已过期，不自动移动）</option>
+              </select>
+              <p id="onceExpiryActionHint" class="mt-1 text-xs text-gray-600">到期次日起按所选策略处理，历史实付始终保留。自动删除仅移除本系统记录。</p>
+            </div>
+            <div id="lifetimeHintWrap" class="hidden mt-2 p-3 rounded-md border border-emerald-200 bg-emerald-50/40 text-xs text-gray-700">
+              永久有效 · 仅计入实际支出，不参与月度或年度周期折算；保存时将清空到期日与提醒规则。
+            </div>
 
             <div class="mt-2 flex items-center flex-wrap gap-x-4 gap-y-2">
                  <label class="inline-flex items-center cursor-pointer select-none">
                   <input type="checkbox" id="showLunar" class="form-checkbox h-4 w-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
                   <span class="ml-2 text-sm text-gray-600">显示农历日期</span>
                 </label>
-                <label class="inline-flex items-center cursor-pointer select-none">
+                <label id="lunarCycleWrap" class="inline-flex items-center cursor-pointer select-none">
                   <input type="checkbox" id="useLunar" class="form-checkbox h-4 w-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
                   <span class="ml-2 text-sm text-gray-600">农历周期</span>
                 </label>
-                <label class="inline-flex items-center cursor-pointer select-none" title="仅公历；续订/推算时落到目标月最后一天">
+                <label id="endOfMonthWrap" class="inline-flex items-center cursor-pointer select-none" title="仅公历；续订/推算时落到目标月最后一天">
                   <input type="checkbox" id="endOfMonth" class="form-checkbox h-4 w-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
                   <span class="ml-2 text-sm text-gray-600">每月最后一天</span>
                 </label>
@@ -645,16 +664,16 @@
             <div class="error-message text-red-500" data-for="startDate"></div>
           </div>
           
-          <div>
+          <div id="periodValueWrap">
             <label for="periodValue" class="block text-sm font-medium text-gray-700 mb-1">周期数值 *</label>
-            <input type="number" id="periodValue" min="1" max="1000" value="1" required
+            <input type="number" id="periodValue" min="1" max="1000" value="1"
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white">
             <div class="error-message text-red-500" data-for="periodValue"></div>
           </div>
           
-          <div>
+          <div id="periodUnitWrap">
             <label for="periodUnit" class="block text-sm font-medium text-gray-700 mb-1">周期单位 *</label>
-            <select id="periodUnit" required
+            <select id="periodUnit"
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white">
               <option value="day">天</option>
               <option value="month" selected>月</option>
@@ -668,11 +687,11 @@
           </div>
         </div>
         
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div id="expiryDateSection" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
               <label for="expiryDate" class="block text-sm font-medium text-gray-700 mb-1">到期日期 *</label>
               <div class="relative">
-                <input type="text" id="expiryDate" required
+                <input type="text" id="expiryDate"
                   class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white"
                   placeholder="YYYY-MM-DD">
                 <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
@@ -694,7 +713,7 @@
               <div class="error-message text-red-500" data-for="expiryDate"></div>
           </div>
 
-          <div class="flex items-start">
+          <div id="calculateExpiryBtnWrap" class="flex items-start">
               <button type="button" id="calculateExpiryBtn" class="mt-6 btn-info py-2 px-4 text-sm h-10 whitespace-nowrap">
                 <i class="fas fa-calculator mr-2"></i>自动计算到期日期
               </button>
@@ -702,7 +721,7 @@
         </div>
 
         <!-- 提醒规则编辑器（单层细分割线布局，避免弹窗内多层套框）。隐藏的 reminderUnit/reminderValue 仅作为后端兜底字段保留。 -->
-        <div class="pt-4 border-t border-gray-200">
+        <div id="reminderRulesSection" class="pt-4 border-t border-gray-200">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <label class="block text-sm font-semibold text-gray-700">
               <i class="fas fa-bell text-indigo-500 mr-1"></i> 提醒规则
@@ -762,7 +781,7 @@
                     <span class="ml-2 text-sm text-gray-700 font-medium group-hover:text-indigo-700">启用订阅</span>
                   </label>
                   
-                  <label class="inline-flex items-center cursor-pointer select-none group">
+                  <label id="autoRenewWrap" class="inline-flex items-center cursor-pointer select-none group">
                     <input type="checkbox" id="autoRenew" checked 
                       class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 transition duration-150 ease-in-out">
                     <span class="ml-2 text-sm text-gray-700 font-medium group-hover:text-indigo-700">自动续订</span>
@@ -794,10 +813,35 @@
     </div>
   </div>
 
+  <!-- 已归档 / 回收站历史记录弹窗 -->
+  <div id="subscriptionHistoryModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-gray-600 bg-opacity-50" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="relative w-auto max-w-2xl mx-4 md:mx-auto my-12 bg-white rounded-lg shadow-xl">
+      <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 rounded-t-lg flex items-center justify-between">
+        <h3 id="historyModalTitle" class="text-lg font-medium text-gray-900">历史记录</h3>
+        <button type="button" id="closeHistoryModal" class="text-gray-400 hover:text-gray-600" aria-label="关闭历史记录">
+          <i class="fas fa-times text-xl"></i>
+        </button>
+      </div>
+      <div class="px-6 pt-4 flex items-center gap-2 border-b border-gray-200">
+        <button type="button" id="historyTabArchived" class="px-3.5 py-2 text-sm font-medium border-b-2 border-indigo-600 text-indigo-600" data-state="archived">已归档</button>
+        <button type="button" id="historyTabTrashed" class="px-3.5 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-state="trashed">回收站</button>
+      </div>
+      <div id="subscriptionHistoryBody" class="p-6 max-h-96 overflow-y-auto">
+        <div class="text-center text-sm text-gray-500 py-8">加载中...</div>
+      </div>
+      <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 rounded-b-lg flex items-center justify-between text-xs text-gray-500">
+        <span>恢复后将保留已过期记录，不会再次自动删除；历史实付始终保留。</span>
+        <button type="button" id="closeHistoryModalBtn" class="btn-secondary px-4 py-1.5 text-sm">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // 统一 API 请求封装：401 自动跳转登录页
+    // 统一 API 请求封装：附带 X-SubsTracker-Modes: 1，401 自动跳转登录页
     async function apiFetch(url, options) {
-      const response = await fetch(url, options);
+      const opts = Object.assign({}, options || {});
+      opts.headers = Object.assign({ 'X-SubsTracker-Modes': '1' }, opts.headers || {});
+      const response = await fetch(url, opts);
       if (response.status === 401) {
         showToast('登录已过期，正在跳转登录页...', 'warning');
         setTimeout(() => { window.location.href = '/'; }, 1000);
@@ -1512,10 +1556,18 @@ const lunarBiz = {
         isValid = false;
       }
 
-      const periodValue = document.getElementById('periodValue').value;
-      if (!periodValue || periodValue < 1) {
-        showFieldError('periodValue', '周期数值必须大于0');
-        isValid = false;
+      const selectedMode = document.getElementById('subscriptionMode')
+        ? document.getElementById('subscriptionMode').value
+        : 'cycle';
+      const isOnceMode = selectedMode === 'once';
+      const isLifetimeMode = selectedMode === 'lifetime';
+
+      if (!isOnceMode && !isLifetimeMode) {
+        const periodValue = document.getElementById('periodValue').value;
+        if (!periodValue || periodValue < 1) {
+          showFieldError('periodValue', '周期数值必须大于0');
+          isValid = false;
+        }
       }
 
       const startDateField = document.getElementById('startDate');
@@ -1531,12 +1583,14 @@ const lunarBiz = {
         }
       }
 
-      const normalizedExpiry = normalizeDateString(expiryDateField ? expiryDateField.value : '');
-      if (!normalizedExpiry) {
-        showFieldError('expiryDate', '到期日期格式需为 YYYY-MM-DD');
-        isValid = false;
-      } else if (expiryDateField) {
-        expiryDateField.value = normalizedExpiry;
+      if (!isLifetimeMode) {
+        const normalizedExpiry = normalizeDateString(expiryDateField ? expiryDateField.value : '');
+        if (!normalizedExpiry) {
+          showFieldError('expiryDate', '到期日期格式需为 YYYY-MM-DD');
+          isValid = false;
+        } else if (expiryDateField) {
+          expiryDateField.value = normalizedExpiry;
+        }
       }
 
       const amountField = document.getElementById('amount');
@@ -1854,6 +1908,9 @@ const lunarBiz = {
       const currentDateInTimezone = createUtcCalendarDate(getTodayDateStringInTimezone(globalTimezone));
 
       function computeSubTiming(subscription) {
+        if ((subscription.subscriptionMode || 'cycle') === 'lifetime') {
+          return { daysDiff: null, diffMs: Infinity, diffHours: Infinity, reminder: getReminderSettings(subscription), isExpired: false, isSoon: false };
+        }
         const expiryDate = new Date(subscription.expiryDate);
         const expiryDateKey = formatDateInputInTimezone(subscription.expiryDate, globalTimezone);
         const expiryDateInTimezone = createUtcCalendarDate(expiryDateKey);
@@ -1901,7 +1958,18 @@ const lunarBiz = {
         return;
       }
 
-      filtered.sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
+      filtered.sort((a, b) => {
+        const aLife = (a.subscriptionMode || 'cycle') === 'lifetime';
+        const bLife = (b.subscriptionMode || 'cycle') === 'lifetime';
+        if (aLife !== bLife) return aLife ? 1 : -1;
+        if (aLife && bLife) return String(a.name || '').localeCompare(String(b.name || ''));
+        const ta = new Date(a.expiryDate).getTime();
+        const tb = new Date(b.expiryDate).getTime();
+        const aBad = Number.isNaN(ta);
+        const bBad = Number.isNaN(tb);
+        if (aBad !== bBad) return aBad ? 1 : -1;
+        return ta - tb;
+      });
 
       // 使用 DocumentFragment 进行批量插入，减少页面重绘（移动端性能关键）
       const fragment = document.createDocumentFragment();
@@ -1910,12 +1978,18 @@ const lunarBiz = {
         const row = document.createElement('tr');
         row.className = subscription.isActive === false ? 'hover:bg-gray-50 bg-gray-100' : 'hover:bg-gray-50';
 
+        const modeVal = subscription.subscriptionMode || 'cycle';
+        const isLifetimeRow = modeVal === 'lifetime';
+        const isOnceRow = modeVal === 'once';
+        const canRenewRow = subscription.canRenew !== false && !isLifetimeRow && !isOnceRow;
         const calendarLabel = subscription.useLunar ? '农历' : '公历';
         const { daysDiff, reminder, isExpired, isSoon } = computeSubTiming(subscription);
 
         let statusHtml = '';
         if (!subscription.isActive) {
           statusHtml = '<span class="ds-pill ds-pill-muted"><span class="ds-dot"></span>已停用</span>';
+        } else if (isLifetimeRow) {
+          statusHtml = '<span class="ds-pill ds-pill-ok"><span class="ds-dot"></span>永久有效</span>';
         } else if (isExpired) {
           statusHtml = '<span class="ds-pill ds-pill-danger"><span class="ds-dot"></span>已过期</span>';
         } else if (isSoon) {
@@ -1985,10 +2059,17 @@ const lunarBiz = {
         }
 
         const nameHtml = createHoverText(subscription.name, 48, 'text-sm font-semibold text-gray-900');
-        const typeTitle = (subscription.customType || '其他') + (periodText ? ' · ' + periodText : '');
+        const typeTitle = (subscription.customType || '其他') + ((!isLifetimeRow && !isOnceRow && periodText) ? ' · ' + periodText : '');
         const typeHtml = createHoverText(typeTitle, 28, 'text-sm font-medium text-gray-900');
-        const modeLabel = (subscription.subscriptionMode === 'reset') ? '到期重置' : '循环';
-        const metaLineHtml = '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml(modeLabel + ' · ' + renewLabel + ' · ' + calendarLabel) + '</div>';
+        const modeLabel = modeVal === 'reset' ? '到期重置'
+          : modeVal === 'once' ? '一次性'
+          : modeVal === 'lifetime' ? '永久'
+          : (modeVal === 'cycle' ? '循环' : '暂不支持');
+        const metaLineHtml = modeVal === 'lifetime'
+          ? '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml('永久 · 已买断') + '</div>'
+          : modeVal === 'once'
+            ? '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml('一次性 · ' + (subscription.expiryAction === 'delete' ? '到期入站' : subscription.expiryAction === 'archive' ? '到期归档' : '保留记录')) + '</div>'
+            : '<div class="text-xs text-gray-500 mt-0.5">' + escapeHtml(modeLabel + ' · ' + renewLabel + ' · ' + calendarLabel) + '</div>';
 
         const categoryTokens = normalizeCategoryTokens(subscription.category);
         const categoryHtml = categoryTokens.length
@@ -1997,12 +2078,20 @@ const lunarBiz = {
             ).join('') + '</div>'
           : '';
 
-        const expiryDateText = formatDateInTimezone(subscription.expiryDate, globalTimezone);
-        const lunarHtml = lunarExpiryText ? createHoverText('农历 ' + lunarExpiryText, 25, 'text-xs text-indigo-600 mt-0.5') : '';
+        const expiryDateText = isLifetimeRow
+          ? '永久有效'
+          : (subscription.expiryDate ? formatDateInTimezone(subscription.expiryDate, globalTimezone) : '日期待确认');
+        const lunarHtml = (!isLifetimeRow && lunarExpiryText) ? createHoverText('农历 ' + lunarExpiryText, 25, 'text-xs text-indigo-600 mt-0.5') : '';
 
         let daysLeftText = '';
         let daysLeftCls = 'ds-days-ok';
-        if (daysDiff < 0) {
+        if (isLifetimeRow) {
+          daysLeftText = '无到期日';
+          daysLeftCls = 'ds-days-ok';
+        } else if (daysDiff === null) {
+          daysLeftText = '日期待确认';
+          daysLeftCls = 'ds-days-warn';
+        } else if (daysDiff < 0) {
           daysLeftText = '已过期 ' + Math.abs(daysDiff) + ' 天';
           daysLeftCls = 'ds-days-danger';
         } else if (daysDiff === 0) {
@@ -2018,9 +2107,11 @@ const lunarBiz = {
           : '';
         const startDateHtml = startDateText ? createHoverText(startDateText, 30, 'text-xs text-gray-400 mt-0.5') : '';
 
-        const reminderHtml = '<div class="text-sm font-medium text-gray-900">' +
-          escapeHtml(reminder.displayText) + '</div>' +
-          '<div class="text-xs text-gray-400 mt-0.5">' + escapeHtml(reminder.subtitle || '期内每天提醒') + '</div>';
+        const reminderHtml = isLifetimeRow
+          ? '<div class="text-sm font-medium text-gray-400">无到期提醒</div><div class="text-xs text-gray-400 mt-0.5">仅计入实付</div>'
+          : '<div class="text-sm font-medium text-gray-900">' +
+              escapeHtml(reminder.displayText) + '</div>' +
+              '<div class="text-xs text-gray-400 mt-0.5">' + escapeHtml(reminder.subtitle || '期内每天提醒') + '</div>';
 
         const currencySymbol = getCurrencySymbol(subscription.currency);
 
@@ -2062,7 +2153,9 @@ const lunarBiz = {
             '<div class="action-buttons-wrapper">' +
               '<button type="button" class="edit ds-row-btn ds-row-btn--accent" data-id="' + safeId + '"><i class="fas fa-pen"></i>编辑</button>' +
               '<button type="button" class="change-icon ds-row-btn" data-id="' + safeId + '" title="更换图标"><i class="fas fa-icons"></i>图标</button>' +
-              '<button type="button" class="renew-now ds-row-btn ds-row-btn--ok" data-id="' + safeId + '" title="立即续订一个周期"><i class="fas fa-sync-alt"></i>续订</button>' +
+              (canRenewRow
+                ? '<button type="button" class="renew-now ds-row-btn ds-row-btn--ok" data-id="' + safeId + '" title="立即续订一个周期"><i class="fas fa-sync-alt"></i>续订</button>'
+                : '') +
               '<button type="button" class="test-notify ds-row-btn ds-row-btn--cyan" data-id="' + safeId + '"><i class="fas fa-paper-plane"></i>测试</button>' +
               '<button type="button" class="view-history ds-row-btn ds-row-btn--purple" data-id="' + safeId + '" title="查看支付历史"><i class="fas fa-history"></i>历史</button>' +
               '<button type="button" class="clone ds-row-btn ds-row-btn--teal" data-id="' + safeId + '" title="克隆为新订阅"><i class="fas fa-copy"></i>克隆</button>' +
@@ -2934,7 +3027,191 @@ const lunarBiz = {
       syncBodyScrollLock();
     }
     
+    function syncSubscriptionModeUi(mode, opts) {
+      const m = (mode === 'once' || mode === 'lifetime' || mode === 'reset') ? mode : 'cycle';
+      const options = opts || {};
+      const isOnce = m === 'once';
+      const isLifetime = m === 'lifetime';
+      const isRecurring = !isOnce && !isLifetime;
+      const setHidden = (id, hidden) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', hidden);
+      };
+      setHidden('onceExpiryActionWrap', !isOnce);
+      setHidden('lifetimeHintWrap', !isLifetime);
+      setHidden('periodValueWrap', !isRecurring);
+      setHidden('periodUnitWrap', !isRecurring);
+      setHidden('calculateExpiryBtnWrap', !isRecurring);
+      setHidden('lunarCycleWrap', !isRecurring);
+      setHidden('endOfMonthWrap', !isRecurring);
+      setHidden('autoRenewWrap', !isRecurring);
+      setHidden('expiryDateSection', isLifetime);
+      setHidden('reminderRulesSection', isLifetime);
+      const expiryActionEl = document.getElementById('expiryAction');
+      if (isOnce && expiryActionEl) {
+        if (options.expiryAction === 'delete' || options.expiryAction === 'archive' || options.expiryAction === 'keep') {
+          expiryActionEl.value = options.expiryAction;
+        } else if (options.isNew) {
+          expiryActionEl.value = 'delete';
+        } else if (!expiryActionEl.value || options.fromRecurring) {
+          expiryActionEl.value = 'keep';
+        }
+      }
+      if (!isRecurring) {
+        const autoRenewEl = document.getElementById('autoRenew');
+        if (autoRenewEl) autoRenewEl.checked = false;
+      }
+    }
+
+    function escapeAndSetText(el, text) {
+      if (el) el.textContent = text == null ? '' : String(text);
+    }
+
+    let currentHistoryState = 'archived';
+    const historyRestoreInFlight = new Set();
+
+    function openSubscriptionHistoryModal(initialState) {
+      const modal = document.getElementById('subscriptionHistoryModal');
+      if (!modal) return;
+      currentHistoryState = initialState === 'trashed' ? 'trashed' : 'archived';
+      modal.classList.remove('hidden');
+      syncBodyScrollLock();
+      syncHistoryTabStyles();
+      loadSubscriptionHistory(currentHistoryState);
+    }
+
+    function closeSubscriptionHistoryModal() {
+      const modal = document.getElementById('subscriptionHistoryModal');
+      if (modal) modal.classList.add('hidden');
+      syncBodyScrollLock();
+    }
+
+    function syncHistoryTabStyles() {
+      const archivedBtn = document.getElementById('historyTabArchived');
+      const trashedBtn = document.getElementById('historyTabTrashed');
+      const activeCls = ['border-indigo-600', 'text-indigo-600'];
+      const idleCls = ['border-transparent', 'text-gray-500'];
+      if (archivedBtn) {
+        const on = currentHistoryState === 'archived';
+        archivedBtn.classList.toggle(activeCls[0], on);
+        archivedBtn.classList.toggle(activeCls[1], on);
+        archivedBtn.classList.toggle(idleCls[0], !on);
+        archivedBtn.classList.toggle(idleCls[1], !on);
+      }
+      if (trashedBtn) {
+        const on = currentHistoryState === 'trashed';
+        trashedBtn.classList.toggle(activeCls[0], on);
+        trashedBtn.classList.toggle(activeCls[1], on);
+        trashedBtn.classList.toggle(idleCls[0], !on);
+        trashedBtn.classList.toggle(idleCls[1], !on);
+      }
+    }
+
+    async function loadSubscriptionHistory(state) {
+      const body = document.getElementById('subscriptionHistoryBody');
+      if (!body) return;
+      body.innerHTML = '<div class="text-center text-sm text-gray-500 py-8"><i class="fas fa-spinner fa-spin mr-2"></i>加载中...</div>';
+      try {
+        const resp = await apiFetch('/api/subscription-history?state=' + encodeURIComponent(state));
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.success) {
+          body.innerHTML = '<div class="text-center text-sm text-red-500 py-8">加载失败：' + escapeHtml(data.message || ('HTTP ' + resp.status)) + '</div>';
+          return;
+        }
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (items.length === 0) {
+          body.innerHTML = '<div class="text-center text-sm text-gray-500 py-8">' + (state === 'trashed' ? '回收站为空' : '暂无已归档订阅') + '</div>';
+          return;
+        }
+        body.innerHTML = '';
+        items.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'flex items-center justify-between gap-3 py-3 border-b border-gray-200 last:border-b-0';
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+          const title = document.createElement('div');
+          title.className = 'text-sm font-semibold text-gray-900 truncate';
+          escapeAndSetText(title, item.name || '未命名订阅');
+          const meta = document.createElement('div');
+          meta.className = 'text-xs text-gray-500 mt-0.5';
+          const parts = [];
+          if (item.expiryDate) parts.push('到期 ' + formatDateInTimezone(item.expiryDate, globalTimezone));
+          if (item.processedAt) parts.push('处理于 ' + formatDateInTimezone(item.processedAt, globalTimezone));
+          if (state === 'trashed' && item.purgeAt) {
+            const leftMs = new Date(item.purgeAt).getTime() - Date.now();
+            const leftHours = Math.max(0, Math.ceil(leftMs / 3600000));
+            parts.push(leftMs > 0 ? ('约 ' + leftHours + ' 小时后清理') : '已过恢复期');
+          }
+          escapeAndSetText(meta, parts.join(' · ') || (state === 'trashed' ? '回收站' : '已归档'));
+          info.appendChild(title);
+          info.appendChild(meta);
+          card.appendChild(info);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-primary px-3 py-1.5 text-xs flex-shrink-0';
+          btn.textContent = '恢复';
+          btn.disabled = item.canRestore === false || historyRestoreInFlight.has(item.id);
+          btn.addEventListener('click', () => restoreHistoryItem(item, btn));
+          card.appendChild(btn);
+          body.appendChild(card);
+        });
+      } catch (err) {
+        if (err && err.message === 'AUTH_EXPIRED') return;
+        body.innerHTML = '<div class="text-center text-sm text-red-500 py-8">加载失败，请稍后重试</div>';
+      }
+    }
+
+    async function restoreHistoryItem(item, button) {
+      if (!item || !item.id || historyRestoreInFlight.has(item.id)) return;
+      if (!window.confirm('恢复后将保留已过期记录，不会再次自动删除')) return;
+      historyRestoreInFlight.add(item.id);
+      if (button) button.disabled = true;
+      try {
+        const mutationId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : ('restore-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+        const resp = await apiFetch('/api/subscriptions/' + encodeURIComponent(item.id) + '/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expectedRevision: Number.isInteger(item.revision) ? item.revision : 0,
+            mutationId: mutationId
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.success) {
+          showToast('已恢复并改为保留记录', 'success');
+          await Promise.all([loadSubscriptionHistory(currentHistoryState), loadSubscriptions(false)]);
+        } else if (resp.status === 410) {
+          showToast('已超过 7 天恢复期限，记录已清理', 'warning');
+          loadSubscriptionHistory(currentHistoryState);
+        } else {
+          showToast('恢复失败：' + (data.message || ('HTTP ' + resp.status)), 'error');
+          if (button) button.disabled = false;
+        }
+      } catch (err) {
+        if (err && err.message === 'AUTH_EXPIRED') return;
+        showToast('恢复失败，请稍后重试', 'error');
+        if (button) button.disabled = false;
+      } finally {
+        historyRestoreInFlight.delete(item.id);
+      }
+    }
+
+    const openHistoryModalBtn = document.getElementById('openHistoryModalBtn');
+    if (openHistoryModalBtn) openHistoryModalBtn.addEventListener('click', () => openSubscriptionHistoryModal('archived'));
+    const closeHistoryModalBtn = document.getElementById('closeHistoryModalBtn');
+    if (closeHistoryModalBtn) closeHistoryModalBtn.addEventListener('click', closeSubscriptionHistoryModal);
+    const closeHistoryModalX = document.getElementById('closeHistoryModal');
+    if (closeHistoryModalX) closeHistoryModalX.addEventListener('click', closeSubscriptionHistoryModal);
+    const historyTabArchived = document.getElementById('historyTabArchived');
+    if (historyTabArchived) historyTabArchived.addEventListener('click', () => { currentHistoryState = 'archived'; syncHistoryTabStyles(); loadSubscriptionHistory('archived'); });
+    const historyTabTrashed = document.getElementById('historyTabTrashed');
+    if (historyTabTrashed) historyTabTrashed.addEventListener('click', () => { currentHistoryState = 'trashed'; syncHistoryTabStyles(); loadSubscriptionHistory('trashed'); });
+
     document.getElementById('addSubscriptionBtn').addEventListener('click', () => {
+      window.__editingSubOriginal = null;
       isEditingLoading = false;
       document.getElementById('modalTitle').textContent = '添加新订阅';
       document.getElementById('subscriptionModal').classList.remove('hidden');
@@ -2943,6 +3220,7 @@ const lunarBiz = {
       document.getElementById('subscriptionForm').reset();
       document.getElementById('currency').value = 'CNY'; // 默认设置为CNY
       document.getElementById('subscriptionId').value = '';
+      document.getElementById('subscriptionMode').value = 'cycle';
       clearFieldErrors();
 
       const today = getTodayDateStringInTimezone(globalTimezone);
@@ -2955,6 +3233,7 @@ const lunarBiz = {
       const endOfMonthEl = document.getElementById('endOfMonth');
       if (endOfMonthEl) endOfMonthEl.checked = false;
       syncEndOfMonthState();
+      syncSubscriptionModeUi('cycle', { isNew: true });
 
       if (window.ReminderRulesEditor) {
         window.ReminderRulesEditor.setPresets();
@@ -2993,7 +3272,12 @@ const lunarBiz = {
 
         document.getElementById('subscriptionId').value = '';
         document.getElementById('name').value = (subscription.name || '') + ' (副本)';
-        document.getElementById('subscriptionMode').value = subscription.subscriptionMode || 'cycle';
+        const clonedMode = subscription.subscriptionMode || 'cycle';
+        document.getElementById('subscriptionMode').value = clonedMode;
+        syncSubscriptionModeUi(clonedMode, {
+          isNew: true,
+          expiryAction: subscription.expiryAction || (clonedMode === 'once' ? 'delete' : 'keep')
+        });
         document.getElementById('customType').value = subscription.customType || '';
         document.getElementById('category').value = subscription.category || '';
         document.getElementById('notes').value = subscription.notes || '';
@@ -3625,6 +3909,16 @@ const lunarBiz = {
           initCustomDropdown('category', 'categoryDropdown', CATEGORY_OPTIONS);
         });    
       
+      const modeSelectEl = document.getElementById('subscriptionMode');
+      if (modeSelectEl && !modeSelectEl.dataset.modeBound) {
+        modeSelectEl.dataset.modeBound = 'true';
+        modeSelectEl.addEventListener('change', () => {
+          const id = document.getElementById('subscriptionId').value;
+          const prev = window.__editingSubOriginal;
+          const fromRecurring = Boolean(id && prev && (prev.subscriptionMode || 'cycle') !== 'once');
+          syncSubscriptionModeUi(modeSelectEl.value, { isNew: !id, fromRecurring });
+        });
+      }
       if (calculateExpiryBtn && !calculateExpiryBtn.dataset.bound) {
         calculateExpiryBtn.dataset.bound = 'true';
         calculateExpiryBtn.addEventListener('click', calculateExpiryDate); // 绑定事件
@@ -3772,6 +4066,10 @@ const lunarBiz = {
         window.closeRenewFormModal();
         return;
       }
+      if (document.getElementById('subscriptionHistoryModal') && !document.getElementById('subscriptionHistoryModal').classList.contains('hidden')) {
+        closeSubscriptionHistoryModal();
+        return;
+      }
       const modal = document.getElementById('subscriptionModal');
       if (modal && !modal.classList.contains('hidden')) {
         closeSubscriptionModal();
@@ -3795,33 +4093,69 @@ const lunarBiz = {
           : '0 = 仅在到期时提醒';
       }
 
+      const selectedMode = document.getElementById('subscriptionMode').value;
+      const isOnce = selectedMode === 'once';
+      const isLifetime = selectedMode === 'lifetime';
+      const isNonRecurring = isOnce || isLifetime;
+      const selectedExpiryAction = isOnce
+        ? (document.getElementById('expiryAction')?.value || 'keep')
+        : null;
+      const existingSub = id
+        ? (window.__editingSubOriginal && window.__editingSubOriginal.id === id
+            ? window.__editingSubOriginal
+            : (Array.isArray(subscriptionsCache) ? subscriptionsCache.find((s) => s.id === id) : null))
+        : null;
+      if (isLifetime && existingSub && existingSub.subscriptionMode !== 'lifetime') {
+        const hadReminders = (Array.isArray(existingSub.reminderRules) && existingSub.reminderRules.length > 0) || Boolean(existingSub.expiryDate);
+        if (hadReminders && !window.confirm('切换为永久模式将清空到期日与提醒规则，是否继续？')) {
+          return;
+        }
+      }
+      let deleteConfirmed;
+      if (isOnce && selectedExpiryAction === 'delete') {
+        const needsConfirm = !existingSub || existingSub.subscriptionMode !== 'once' || existingSub.expiryAction !== 'delete';
+        if (needsConfirm) {
+          const ok = window.confirm(
+            '到期后移入回收站？\n将按实例时区在「' + (document.getElementById('name').value.trim() || '此订阅') + '」到期次日移入回收站，入站后 7 天内可恢复。历史实付保留。'
+          );
+          if (!ok) return;
+          deleteConfirmed = true;
+        }
+      }
+
       const subscription = {
         name: document.getElementById('name').value.trim(),
         customType: document.getElementById('customType').value.trim(),
         category: document.getElementById('category').value.trim(),
-        subscriptionMode: document.getElementById('subscriptionMode').value, // 新增修改，表单提交时带上 subscriptionMode 字段
+        subscriptionMode: selectedMode,
         notes: document.getElementById('notes').value.trim() || '',
-        currency: document.getElementById('currency').value, // 新增修改，表单提交时带上 currency 字段
+        currency: document.getElementById('currency').value,
         amount: (() => {
           const r = evaluateAmountExpression(document.getElementById('amount').value);
           return r.ok && !r.empty ? r.value : null;
         })(),
         isActive: document.getElementById('isActive').checked,
-        autoRenew: document.getElementById('autoRenew').checked,
-        startDate: document.getElementById('startDate').value,
-        expiryDate: document.getElementById('expiryDate').value,
-        periodValue: Number(document.getElementById('periodValue').value),
-        periodUnit: document.getElementById('periodUnit').value,
-        reminderUnit: reminderUnit,
-        reminderValue: reminderValue,
-        reminderDays: reminderUnit === 'day' ? reminderValue : 0,
-        reminderHours: reminderUnit === 'hour' ? reminderValue : undefined,
-        useLunar: document.getElementById('useLunar').checked,
-        endOfMonth: !!(document.getElementById('endOfMonth') && document.getElementById('endOfMonth').checked && !document.getElementById('useLunar').checked)
+        autoRenew: isNonRecurring ? false : document.getElementById('autoRenew').checked,
+        startDate: document.getElementById('startDate').value || null,
+        expiryDate: isLifetime ? null : document.getElementById('expiryDate').value,
+        periodValue: isNonRecurring ? null : Number(document.getElementById('periodValue').value),
+        periodUnit: isNonRecurring ? null : document.getElementById('periodUnit').value,
+        expiryAction: isOnce ? selectedExpiryAction : null,
+        retentionDays: isOnce && selectedExpiryAction === 'delete' ? 7 : null,
+        ...(deleteConfirmed === true ? { deleteConfirmed: true } : {}),
+        ...(existingSub && existingSub.revision !== undefined ? { expectedRevision: existingSub.revision } : {}),
+        reminderUnit: isLifetime ? undefined : reminderUnit,
+        reminderValue: isLifetime ? undefined : reminderValue,
+        reminderDays: isLifetime ? undefined : (reminderUnit === 'day' ? reminderValue : 0),
+        reminderHours: isLifetime ? undefined : (reminderUnit === 'hour' ? reminderValue : undefined),
+        useLunar: isNonRecurring ? false : document.getElementById('useLunar').checked,
+        endOfMonth: isNonRecurring ? false : !!(document.getElementById('endOfMonth') && document.getElementById('endOfMonth').checked && !document.getElementById('useLunar').checked)
       };
 
-      // 显式附带多规则，避免 window.fetch 劫持
-      if (window.ReminderRulesEditor && typeof window.ReminderRulesEditor.collect === 'function') {
+      // 显式附带多规则；永久模式强制清空
+      if (isLifetime) {
+        subscription.reminderRules = [];
+      } else if (window.ReminderRulesEditor && typeof window.ReminderRulesEditor.collect === 'function') {
         subscription.reminderRules = window.ReminderRulesEditor.collect();
       } else if (Array.isArray(window.__pendingReminderRules)) {
         subscription.reminderRules = window.__pendingReminderRules;
@@ -3901,10 +4235,16 @@ const lunarBiz = {
         const remData = remRes && remRes.ok ? await remRes.json().catch(() => null) : null;
         
         if (subscription && subscription.id) {
+          window.__editingSubOriginal = subscription;
           document.getElementById('modalTitle').textContent = '编辑订阅';
           document.getElementById('subscriptionId').value = subscription.id;
           document.getElementById('name').value = subscription.name || '';
-          document.getElementById('subscriptionMode').value = subscription.subscriptionMode || 'cycle';
+          const editMode = subscription.subscriptionMode || 'cycle';
+          document.getElementById('subscriptionMode').value = editMode;
+          syncSubscriptionModeUi(editMode, {
+            isNew: false,
+            expiryAction: subscription.expiryAction || 'keep'
+          });
           document.getElementById('customType').value = subscription.customType || '';
           document.getElementById('category').value = subscription.category || '';
           document.getElementById('notes').value = subscription.notes || '';

@@ -410,4 +410,30 @@ describe('subscription modes API, lifecycle, ledger, backup & rollback (M01–M4
     });
     expect(badRes.status).toBe(400);
   });
+
+  it('renders mode editor, history modal, and purged payment badge in Web views (M28–M38)', async () => {
+    const cookie = await login();
+    const adminRes = await api('/admin', { cookie });
+    expect(adminRes.status).toBe(200);
+    const adminHtml = await adminRes.text();
+    expect(adminHtml).toContain('value="once"');
+    expect(adminHtml).toContain('value="lifetime"');
+    expect(adminHtml).toContain('id="onceExpiryActionWrap"');
+    expect(adminHtml).toContain('id="lifetimeHintWrap"');
+    expect(adminHtml).toContain('id="subscriptionHistoryModal"');
+    expect(adminHtml).toContain('/api/subscription-history?state=');
+    expect(adminHtml).toContain('/restore');
+    expect(adminHtml).toContain('恢复后将保留已过期记录，不会再次自动删除');
+    expect(adminHtml).toContain("'X-SubsTracker-Modes': '1'");
+    expect(adminHtml).toContain('function syncSubscriptionModeUi(');
+    expect(adminHtml).toContain('subscriptionsCache.find');
+    expect(adminHtml).not.toContain('window.__allSubscriptions');
+
+    const dashRes = await api('/admin/dashboard', { cookie });
+    expect(dashRes.status).toBe(200);
+    const dashHtml = await dashRes.text();
+    expect(dashHtml).toContain("'X-SubsTracker-Modes': '1'");
+    expect(dashHtml).toContain('原订阅已清理');
+    expect(dashHtml).toContain('一次性 · 查看');
+  });
 });

@@ -89,7 +89,7 @@ function buildExportConfig(config, includeSecrets) {
  * GET /api/backup
  *
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  */
 export async function handleExportBackup(request, env) {
   try {
@@ -401,7 +401,7 @@ function mergeConfig(current, incoming, includeSecrets) {
  * POST /api/restore
  *
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  */
 export async function handleImportBackup(request, env) {
   try {

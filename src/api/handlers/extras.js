@@ -36,7 +36,7 @@ function json(data, status = 200) {
 /**
  * 规则变更后同步订阅上的 legacy 提醒字段，保证列表展示一致。
  *
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string} subId
  * @param {import('../../data/reminders.repo.js').ReminderRule[]} [rules]
  */
@@ -55,7 +55,7 @@ async function syncLegacyAfterRulesChange(env, subId, rules) {
  * 返回 null 表示路径不匹配，由调用方继续转给下一组路由。
  *
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string} path 已剥离 /api 前缀的路径
  */
 export async function handleExtraRoutes(request, env, path) {
@@ -123,7 +123,7 @@ export async function handleExtraRoutes(request, env, path) {
 
 /**
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  * @param {string} method
  * @param {string} subId
  * @param {string} [ruleId]
@@ -223,7 +223,7 @@ async function handleReminderRoute(request, env, method, subId, ruleId) {
  * GET /api/notification-logs?subId=&channel=&status=&since=&limit=
  *
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  */
 async function handleNotifyLogsList(request, env) {
   const url = new URL(request.url);
@@ -253,7 +253,7 @@ async function handleNotifyLogsList(request, env) {
  * GET /api/scheduler-logs?limit=N
  *
  * @param {Request} request
- * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
+ * @param {{ SUBSCRIPTIONS_KV: KVNamespace, SUBSCRIPTION_LIFECYCLE?: any }} env
  */
 async function handleSchedLogsList(request, env) {
   const url = new URL(request.url);
