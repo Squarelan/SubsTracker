@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Subscription icon preference v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "mode",
+    "value",
+    "color"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "mode": {
+      "enum": [
+        "auto",
+        "symbol",
+        "character"
+      ]
+    },
+    "color": {
+      "enum": [
+        null,
+        "blue",
+        "indigo",
+        "purple",
+        "pink",
+        "red",
+        "orange",
+        "green",
+        "teal",
+        "gray",
+        "black"
+      ]
+    },
+    "value": {}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "mode": {
+          "const": "auto"
+        },
+        "value": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": {
+          "const": "symbol"
+        },
+        "value": {
+          "enum": [
+            "play",
+            "television",
+            "film",
+            "headphones",
+            "music",
+            "game",
+            "cloud",
+            "globe",
+            "server",
+            "drive",
+            "wifi",
+            "network",
+            "work",
+            "code",
+            "sparkles",
+            "chip",
+            "terminal",
+            "grid",
+            "book",
+            "study",
+            "news",
+            "pencil",
+            "palette",
+            "camera",
+            "chat",
+            "send",
+            "mail",
+            "phone",
+            "lock",
+            "key",
+            "card",
+            "cart",
+            "home",
+            "car",
+            "flight",
+            "heart"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "mode": {
+          "const": "character"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Also validate NFC, exactly one visible extended grapheme, <=64 UTF-8 bytes and disallowed controls in application code."
+        }
+      }
+    }
+  ]
+}

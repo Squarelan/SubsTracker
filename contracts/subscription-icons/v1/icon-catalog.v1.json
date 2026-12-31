@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "colors": [
+    {
+      "id": "blue",
+      "legacyIndex": 0,
+      "light": "#1867CE",
+      "dark": "#296EB4"
+    },
+    {
+      "id": "indigo",
+      "legacyIndex": 1,
+      "light": "#494BC2",
+      "dark": "#595AC4"
+    },
+    {
+      "id": "purple",
+      "legacyIndex": 2,
+      "light": "#8339BB",
+      "dark": "#8942B9"
+    },
+    {
+      "id": "pink",
+      "legacyIndex": 3,
+      "light": "#BF2676",
+      "dark": "#C13677"
+    },
+    {
+      "id": "red",
+      "legacyIndex": 4,
+      "light": "#C83335",
+      "dark": "#D33E43"
+    },
+    {
+      "id": "orange",
+      "legacyIndex": 5,
+      "light": "#B55400",
+      "dark": "#BB5905"
+    },
+    {
+      "id": "green",
+      "legacyIndex": 6,
+      "light": "#147D4A",
+      "dark": "#198557"
+    },
+    {
+      "id": "teal",
+      "legacyIndex": 7,
+      "light": "#007978",
+      "dark": "#0A8181"
+    },
+    {
+      "id": "gray",
+      "legacyIndex": 8,
+      "light": "#616873",
+      "dark": "#686E77"
+    },
+    {
+      "id": "black",
+      "legacyIndex": 9,
+      "light": "#1C1C1E",
+      "dark": "#37373C"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "play",
+      "label": "播放",
+      "group": "media",
+      "android": "play_arrow",
+      "ios": "play.fill",
+      "web": "fa-play"
+    },
+    {
+      "id": "television",
+      "label": "电视",
+      "group": "media",
+      "android": "tv",
+      "ios": "tv.fill",
+      "web": "fa-tv"
+    },
+    {
+      "id": "film",
+      "label": "电影",
+      "group": "media",
+      "android": "movie",
+      "ios": "film.fill",
+      "web": "fa-film"
+    },
+    {
+      "id": "headphones",
+      "label": "耳机",
+      "group": "media",
+      "android": "headphones",
+      "ios": "headphones",
+      "web": "fa-headphones"
+    },
+    {
+      "id": "music",
+      "label": "音乐",
+      "group": "media",
+      "android": "music_note",
+      "ios": "music.note",
+      "web": "fa-music"
+    },
+    {
+      "id": "game",
+      "label": "游戏",
+      "group": "media",
+      "android": "sports_esports",
+      "ios": "gamecontroller.fill",
+      "web": "fa-gamepad"
+    },
+    {
+      "id": "cloud",
+      "label": "云存储",
+      "group": "network",
+      "android": "cloud",
+      "ios": "icloud.fill",
+      "web": "fa-cloud"
+    },
+    {
+      "id": "globe",
+      "label": "域名",
+      "group": "network",
+      "android": "public",
+      "ios": "globe",
+      "web": "fa-globe"
+    },
+    {
+      "id": "server",
+      "label": "服务器",
+      "group": "network",
+      "android": "dns",
+      "ios": "server.rack",
+      "web": "fa-server"
+    },
+    {
+      "id": "drive",
+      "label": "硬盘",
+      "group": "network",
+      "android": "storage",
+      "ios": "externaldrive.fill",
+      "web": "fa-hdd"
+    },
+    {
+      "id": "wifi",
+      "label": "无线网络",
+      "group": "network",
+      "android": "wifi",
+      "ios": "wifi",
+      "web": "fa-wifi"
+    },
+    {
+      "id": "network",
+      "label": "网络",
+      "group": "network",
+      "android": "hub",
+      "ios": "network",
+      "web": "fa-network-wired"
+    },
+    {
+      "id": "work",
+      "label": "工作",
+      "group": "work",
+      "android": "work",
+      "ios": "briefcase.fill",
+      "web": "fa-briefcase"
+    },
+    {
+      "id": "code",
+      "label": "开发",
+      "group": "work",
+      "android": "code",
+      "ios": "chevron.left.forwardslash.chevron.right",
+      "web": "fa-code"
+    },
+    {
+      "id": "sparkles",
+      "label": "人工智能",
+      "group": "work",
+      "android": "auto_awesome",
+      "ios": "sparkles",
+      "web": "fa-magic"
+    },
+    {
+      "id": "chip",
+      "label": "芯片",
+      "group": "work",
+      "android": "memory",
+      "ios": "cpu",
+      "web": "fa-microchip"
+    },
+    {
+      "id": "terminal",
+      "label": "终端",
+      "group": "work",
+      "android": "terminal",
+      "ios": "terminal.fill",
+      "web": "fa-terminal"
+    },
+    {
+      "id": "grid",
+      "label": "工具",
+      "group": "work",
+      "android": "grid_view",
+      "ios": "square.grid.2x2.fill",
+      "web": "fa-th-large"
+    },
+    {
+      "id": "book",
+      "label": "阅读",
+      "group": "learning",
+      "android": "menu_book",
+      "ios": "book.fill",
+      "web": "fa-book-open"
+    },
+    {
+      "id": "study",
+      "label": "学习",
+      "group": "learning",
+      "android": "school",
+      "ios": "graduationcap.fill",
+      "web": "fa-graduation-cap"
+    },
+    {
+      "id": "news",
+      "label": "新闻",
+      "group": "learning",
+      "android": "newspaper",
+      "ios": "newspaper.fill",
+      "web": "fa-newspaper"
+    },
+    {
+      "id": "pencil",
+      "label": "笔记",
+      "group": "learning",
+      "android": "edit",
+      "ios": "pencil",
+      "web": "fa-pencil"
+    },
+    {
+      "id": "palette",
+      "label": "设计",
+      "group": "learning",
+      "android": "palette",
+      "ios": "paintpalette.fill",
+      "web": "fa-palette"
+    },
+    {
+      "id": "camera",
+      "label": "相机",
+      "group": "learning",
+      "android": "photo_camera",
+      "ios": "camera.fill",
+      "web": "fa-camera"
+    },
+    {
+      "id": "chat",
+      "label": "社交",
+      "group": "communication",
+      "android": "chat",
+      "ios": "message.fill",
+      "web": "fa-comment"
+    },
+    {
+      "id": "send",
+      "label": "通讯",
+      "group": "communication",
+      "android": "send",
+      "ios": "paperplane.fill",
+      "web": "fa-paper-plane"
+    },
+    {
+      "id": "mail",
+      "label": "邮件",
+      "group": "communication",
+      "android": "mail",
+      "ios": "envelope.fill",
+      "web": "fa-envelope"
+    },
+    {
+      "id": "phone",
+      "label": "电话",
+      "group": "communication",
+      "android": "phone",
+      "ios": "phone.fill",
+      "web": "fa-phone"
+    },
+    {
+      "id": "lock",
+      "label": "安全",
+      "group": "communication",
+      "android": "lock",
+      "ios": "lock.fill",
+      "web": "fa-lock"
+    },
+    {
+      "id": "key",
+      "label": "密钥",
+      "group": "communication",
+      "android": "key",
+      "ios": "key.fill",
+      "web": "fa-key"
+    },
+    {
+      "id": "card",
+      "label": "支付",
+      "group": "life",
+      "android": "credit_card",
+      "ios": "creditcard.fill",
+      "web": "fa-credit-card"
+    },
+    {
+      "id": "cart",
+      "label": "购物",
+      "group": "life",
+      "android": "shopping_cart",
+      "ios": "cart.fill",
+      "web": "fa-shopping-cart"
+    },
+    {
+      "id": "home",
+      "label": "家庭",
+      "group": "life",
+      "android": "home",
+      "ios": "house.fill",
+      "web": "fa-home"
+    },
+    {
+      "id": "car",
+      "label": "汽车",
+      "group": "life",
+      "android": "directions_car",
+      "ios": "car.fill",
+      "web": "fa-car"
+    },
+    {
+      "id": "flight",
+      "label": "出行",
+      "group": "life",
+      "android": "flight",
+      "ios": "airplane",
+      "web": "fa-plane"
+    },
+    {
+      "id": "heart",
+      "label": "健康",
+      "group": "life",
+      "android": "favorite",
+      "ios": "heart.fill",
+      "web": "fa-heart"
+    }
+  ],
+  "rules": [
+    {
+      "id": "music",
+      "color": "green",
+      "tokens": [
+        "spotify",
+        "music",
+        "音乐",
+        "网易云"
+      ]
+    },
+    {
+      "id": "play",
+      "color": "red",
+      "tokens": [
+        "netflix",
+        "youtube",
+        "emby",
+        "plex",
+        "disney+",
+        "bilibili",
+        "影音",
+        "视频",
+        "流媒体",
+        "娱乐",
+        "video"
+      ]
+    },
+    {
+      "id": "code",
+      "color": "black",
+      "tokens": [
+        "github",
+        "gitlab",
+        "开发"
+      ]
+    },
+    {
+      "id": "sparkles",
+      "color": "indigo",
+      "tokens": [
+        "chatgpt",
+        "claude",
+        "gemini",
+        "人工智能",
+        "ai"
+      ]
+    },
+    {
+      "id": "send",
+      "color": "blue",
+      "tokens": [
+        "telegram",
+        "电报"
+      ]
+    },
+    {
+      "id": "globe",
+      "color": "teal",
+      "tokens": [
+        "vpn",
+        "域名",
+        "网络",
+        "domain",
+        "cloudflare"
+      ]
+    },
+    {
+      "id": "server",
+      "color": "blue",
+      "tokens": [
+        "vps",
+        "server",
+        "服务器"
+      ]
+    },
+    {
+      "id": "cloud",
+      "color": "blue",
+      "tokens": [
+        "云",
+        "cloud",
+        "存储",
+        "drive",
+        "dropbox"
+      ]
+    },
+    {
+      "id": "book",
+      "color": "orange",
+      "tokens": [
+        "阅读",
+        "学习",
+        "教育",
+        "book",
+        "kindle"
+      ]
+    },
+    {
+      "id": "grid",
+      "color": "indigo",
+      "tokens": [
+        "工具",
+        "软件"
+      ]
+    },
+    {
+      "id": "chat",
+      "color": "green",
+      "tokens": [
+        "社交",
+        "通讯"
+      ]
+    },
+    {
+      "id": "phone",
+      "color": "teal",
+      "tokens": [
+        "保号",
+        "手机",
+        "sim卡"
+      ]
+    }
+  ],
+  "fallback": {
+    "id": "card",
+    "color": "gray"
+  }
+}

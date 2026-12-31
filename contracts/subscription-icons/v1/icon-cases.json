@@ -1,0 +1,353 @@
+[
+  {
+    "name": "名称优先",
+    "fields": [
+      "GitHub Pro",
+      "云",
+      "存储"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "code",
+      "color": "black"
+    }
+  },
+  {
+    "name": "AI 独立词",
+    "fields": [
+      "AI 工具"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "sparkles",
+      "color": "indigo"
+    }
+  },
+  {
+    "name": "避免 mail 误判",
+    "fields": [
+      "Gmail",
+      "",
+      ""
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "card",
+      "color": "gray"
+    }
+  },
+  {
+    "name": "全角",
+    "fields": [
+      "ＧｉｔＨｕｂ"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "code",
+      "color": "black"
+    }
+  },
+  {
+    "name": "先类型",
+    "fields": [
+      "服务",
+      "视频",
+      "学习"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "play",
+      "color": "red"
+    }
+  },
+  {
+    "name": "回退分类",
+    "fields": [
+      "abc",
+      "",
+      "服务器"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "server",
+      "color": "blue"
+    }
+  },
+  {
+    "name": "空回退",
+    "fields": [],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "card",
+      "color": "gray"
+    }
+  },
+  {
+    "name": "匹配次序",
+    "fields": [
+      "网易云音乐"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "music",
+      "color": "green"
+    }
+  },
+  {
+    "name": "仅改颜色",
+    "fields": [
+      "Netflix"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": "teal"
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "play",
+      "color": "teal"
+    }
+  },
+  {
+    "name": "仅改图形",
+    "fields": [
+      "Netflix"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "symbol",
+      "value": "book",
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "symbol",
+      "value": "book",
+      "color": "red"
+    }
+  },
+  {
+    "name": "单字",
+    "fields": [
+      "Netflix"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "云",
+      "color": "purple"
+    },
+    "valid": true,
+    "expected": {
+      "mode": "character",
+      "value": "云",
+      "color": "purple"
+    }
+  },
+  {
+    "name": "肤色和连字",
+    "fields": [
+      "Netflix"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "👩🏽‍💻",
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "character",
+      "value": "👩🏽‍💻",
+      "color": "red"
+    }
+  },
+  {
+    "name": "旗帜",
+    "fields": [
+      "Netflix"
+    ],
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "🇨🇳",
+      "color": null
+    },
+    "valid": true,
+    "expected": {
+      "mode": "character",
+      "value": "🇨🇳",
+      "color": "red"
+    }
+  },
+  {
+    "name": "非法自动值",
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": "cloud",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "未识别符号",
+    "choice": {
+      "v": 1,
+      "mode": "symbol",
+      "value": "cloud.fill",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "色值注入",
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": "url(x)"
+    },
+    "valid": false
+  },
+  {
+    "name": "双字符",
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "Ab",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "空白",
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": " ",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "孤立连接符",
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "‍",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "双向控制符",
+    "choice": {
+      "v": 1,
+      "mode": "character",
+      "value": "‮",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "URL",
+    "choice": {
+      "v": 1,
+      "mode": "url",
+      "value": "https://example.invalid",
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "未来版本写入",
+    "choice": {
+      "v": 2,
+      "mode": "auto",
+      "value": null,
+      "color": null
+    },
+    "valid": false
+  },
+  {
+    "name": "额外字段",
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": null,
+      "extra": 1
+    },
+    "valid": false
+  },
+  {
+    "name": "色值序号",
+    "choice": {
+      "v": 1,
+      "mode": "auto",
+      "value": null,
+      "color": 0
+    },
+    "valid": false
+  }
+]
