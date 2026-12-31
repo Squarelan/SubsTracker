@@ -544,16 +544,17 @@
         const safeAsOf = Number.isNaN(asOfDate.getTime()) ? new Date() : asOfDate;
         const rp = document.getElementById('recentPayments');
         rp.innerHTML = data.recentPayments.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">过去7天内没有支付记录</div></div>' :
-        data.recentPayments.map(s => {
+        data.recentPayments.map((s, rpIdx) => {
           const ccy = String(s.currency || 'CNY').toUpperCase();
           const cnySub = ccy !== 'CNY' && Number(s.amountCNY) > 0
             ? `<div class="list-item-amount-sub">≈ ¥${Number(s.amountCNY).toFixed(2)}</div>`
             : '';
           const payDateRaw = s.paymentDate || s.date || '';
           const payDateText = formatDateOnly(payDateRaw, displayTz) || '日期待确认';
-          const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
+        const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
           return `
           <div class="list-item"${subAttr}>
+            <span class="dash-icon-slot" data-icon-list="recent" data-icon-idx="${rpIdx}"></span>
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
               <div class="list-item-meta">
@@ -571,7 +572,7 @@
 
         const ur = document.getElementById('upcomingRenewals');
         ur.innerHTML = data.upcomingRenewals.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">✅</div><div class="empty-state-text">未来7天内没有即将续费的订阅</div></div>' :
-        data.upcomingRenewals.map(s => {
+        data.upcomingRenewals.map((s, urIdx) => {
           const rawDate = s.renewalDate || s.expiryDate || '';
           const dateText = formatDateOnly(rawDate, displayTz);
           const days = resolveUpcomingDays(s, displayTz || 'Asia/Shanghai', safeAsOf);
@@ -587,6 +588,7 @@
           const subAttr = s.subscriptionId ? ` data-subscription-id="${escapeHtml(String(s.subscriptionId))}"` : '';
           return `
           <div class="list-item"${subAttr}>
+            <span class="dash-icon-slot" data-icon-list="upcoming" data-icon-idx="${urIdx}"></span>
             <div class="list-item-content">
               <div class="list-item-name">${escapeHtml(s.name)}</div>
               <div class="list-item-meta">${metaParts.join('')}</div>
@@ -595,6 +597,26 @@
           </div>
         `;
         }).join('');
+        // XSS-safe DOM hydration for semantic icon badges (textContent for character mode)
+        if (typeof document.querySelectorAll === 'function') (function hydrateDashIcons() {
+          const COLOR_HEX = { blue:'#1867CE', indigo:'#494BC2', purple:'#8339BB', pink:'#BF2676', red:'#C83335', orange:'#B55400', green:'#147D4A', teal:'#007978', gray:'#616873', black:'#1C1C1E' };
+          const FA_MAP = { play:'fa-play', television:'fa-tv', film:'fa-film', headphones:'fa-headphones', music:'fa-music', game:'fa-gamepad', cloud:'fa-cloud', globe:'fa-globe', server:'fa-server', drive:'fa-hdd', wifi:'fa-wifi', network:'fa-network-wired', work:'fa-briefcase', code:'fa-code', sparkles:'fa-magic', chip:'fa-microchip', terminal:'fa-terminal', grid:'fa-th-large', book:'fa-book-open', study:'fa-graduation-cap', news:'fa-newspaper', pencil:'fa-pencil', palette:'fa-palette', camera:'fa-camera', chat:'fa-comment', send:'fa-paper-plane', mail:'fa-envelope', phone:'fa-phone', lock:'fa-lock', key:'fa-key', card:'fa-credit-card', cart:'fa-shopping-cart', home:'fa-home', car:'fa-car', flight:'fa-plane', heart:'fa-heart' };
+          document.querySelectorAll('.dash-icon-slot').forEach(slot => {
+            const list = slot.dataset.iconList === 'recent' ? data.recentPayments : data.upcomingRenewals;
+            const item = list[Number(slot.dataset.iconIdx)];
+            const resolved = item?.iconState?.resolved;
+            if (!resolved) return;
+            slot.style.cssText = 'width:32px;height:32px;min-width:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700;margin-right:10px;background:' + (COLOR_HEX[resolved.color] || COLOR_HEX.gray);
+            slot.textContent = '';
+            if (resolved.mode === 'character') {
+              slot.textContent = String(resolved.value || '');
+            } else {
+              const i = document.createElement('i');
+              i.className = 'fas ' + (FA_MAP[resolved.value] || 'fa-credit-card');
+              slot.appendChild(i);
+            }
+          });
+        })();
 
         const et = document.getElementById('expenseByType');
         et.innerHTML = data.expenseByType.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-text">暂无支出数据</div></div>' :

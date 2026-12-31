@@ -2114,9 +2114,15 @@
             throw new Error(result.message || ('HTTP ' + res.status));
           }
           const stats = result.stats || {};
+          const iconSuffix = stats.icons
+            ? '；图标：应用 ' + (stats.icons.applied || 0) +
+              '、跳过 ' + (stats.icons.skipped || 0) +
+              '、冲突 ' + (stats.icons.conflicts || 0) +
+              '、失败 ' + (stats.icons.failed || 0)
+            : '';
           showToast(
             '恢复成功：订阅 ' + (stats.subscriptions || 0) +
-            ' 条，规则 ' + (stats.reminderRules || 0) + ' 条',
+            ' 条，规则 ' + (stats.reminderRules || 0) + ' 条' + iconSuffix,
             'success',
             5000
           );

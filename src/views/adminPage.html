@@ -2033,11 +2033,12 @@ const lunarBiz = {
           : '<span class="text-xs text-gray-400">—</span>';
 
         const safeId = escapeHtml(subscription.id);
+        const inactiveCls = subscription.isActive ? '' : ' sub-icon-inactive';
 
         row.innerHTML =
-          '<td data-label="名称" class="px-4 py-3.5"><div class="td-content-wrapper">' +
-            nameHtml +
-            notesHtml +
+          '<td data-label="名称" class="px-4 py-3.5"><div class="td-content-wrapper flex items-start gap-2.5">' +
+            '<button type="button" class="change-icon sub-icon-btn' + inactiveCls + '" data-id="' + safeId + '" title="更换图标" aria-label="更换图标"></button>' +
+            '<div class="min-w-0 flex-1">' + nameHtml + notesHtml + '</div>' +
           '</div></td>' +
           '<td data-label="类型" class="px-4 py-3.5"><div class="td-content-wrapper">' +
             typeHtml +
@@ -2060,6 +2061,7 @@ const lunarBiz = {
           '<td data-label="操作" class="px-4 py-3.5">' +
             '<div class="action-buttons-wrapper">' +
               '<button type="button" class="edit ds-row-btn ds-row-btn--accent" data-id="' + safeId + '"><i class="fas fa-pen"></i>编辑</button>' +
+              '<button type="button" class="change-icon ds-row-btn" data-id="' + safeId + '" title="更换图标"><i class="fas fa-icons"></i>图标</button>' +
               '<button type="button" class="renew-now ds-row-btn ds-row-btn--ok" data-id="' + safeId + '" title="立即续订一个周期"><i class="fas fa-sync-alt"></i>续订</button>' +
               '<button type="button" class="test-notify ds-row-btn ds-row-btn--cyan" data-id="' + safeId + '"><i class="fas fa-paper-plane"></i>测试</button>' +
               '<button type="button" class="view-history ds-row-btn ds-row-btn--purple" data-id="' + safeId + '" title="查看支付历史"><i class="fas fa-history"></i>历史</button>' +
@@ -2075,8 +2077,20 @@ const lunarBiz = {
       });
 
       tbody.appendChild(fragment);
+      if (window.SubscriptionIconsUI && typeof window.SubscriptionIconsUI.hydrateTable === 'function') {
+        window.SubscriptionIconsUI.hydrateTable(tbody, filtered);
+      }
       document.querySelectorAll('.edit').forEach(button => {
         button.addEventListener('click', editSubscription);
+      });
+      document.querySelectorAll('.change-icon').forEach(button => {
+        button.addEventListener('click', (ev) => {
+          const btn = ev.currentTarget;
+          const sid = btn && btn.dataset ? btn.dataset.id : '';
+          if (sid && window.SubscriptionIconsUI && typeof window.SubscriptionIconsUI.openPicker === 'function') {
+            window.SubscriptionIconsUI.openPicker(sid, btn);
+          }
+        });
       });
 
       document.querySelectorAll('.clone').forEach(button => {
@@ -3831,7 +3845,26 @@ const lunarBiz = {
         const result = await response.json().catch(() => ({}));
         
         if (response.ok && result.success) {
-          showToast((id ? '更新' : '添加') + '订阅成功', 'success');
+          const pendingIcon = (!id && window.__pendingCreateIcon) ? window.__pendingCreateIcon : null;
+          window.__pendingCreateIcon = null;
+          let iconFailed = false;
+          if (pendingIcon && result.subscription && result.subscription.id && window.SubscriptionIconsUI) {
+            try {
+              const iconSave = await window.SubscriptionIconsUI.saveIcon({
+                subscriptionId: result.subscription.id,
+                expectedRevision: 0,
+                icon: pendingIcon
+              });
+              iconFailed = !iconSave || !iconSave.ok;
+            } catch {
+              iconFailed = true;
+            }
+          }
+          if (iconFailed) {
+            showToast('订阅已保存，图标待同步', 'warning', 5000);
+          } else {
+            showToast((id ? '更新' : '添加') + '订阅成功', 'success');
+          }
           closeSubscriptionModal();
           loadSubscriptions(false);
         } else {
@@ -4640,6 +4673,383 @@ const lunarBiz = {
       <span id="dsFooterVersion"></span>
     </div>
   </footer>
+  <style>
+    .sub-icon-btn {
+      width: 34px; height: 34px; min-width: 34px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 15px; font-weight: 700; border: 0; cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .sub-icon-btn:hover { transform: scale(1.06); }
+    .sub-icon-inactive { filter: grayscale(0.95); opacity: 0.55; }
+    #iconPickerDialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+    #iconPickerDialog {
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 18px; padding: 0;
+      width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 36px);
+      background: #fff; color: #0f172a; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    }
+    html[data-theme="dark"] #iconPickerDialog { background: #16181d; color: #f1f5f9; }
+    .ip-sym-btn {
+      width: 40px; height: 40px; border-radius: 10px; border: 1px solid transparent;
+      background: rgba(148, 163, 184, 0.16); color: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ip-sym-btn.selected { border-color: #2563eb; background: rgba(37, 99, 235, 0.18); color: #2563eb; }
+    .ip-color-dot {
+      width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent; cursor: pointer;
+    }
+    .ip-color-dot.selected { border-color: #0f172a; box-shadow: 0 0 0 2px #fff inset; }
+    html[data-theme="dark"] .ip-color-dot.selected { border-color: #fff; }
+  </style>
+  <dialog id="iconPickerDialog" aria-label="选择订阅图标">
+    <div style="padding:18px 20px;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 48px);overflow:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <strong style="font-size:16px;">更换图标</strong>
+        <button type="button" id="ipCloseBtn" aria-label="关闭" style="background:none;border:0;font-size:18px;cursor:pointer;color:inherit;">&times;</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div id="ipPreview" class="sub-icon-btn" style="width:44px;height:44px;font-size:18px;pointer-events:none;"></div>
+        <div style="flex:1;min-width:0;">
+          <div id="ipSubName" style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <div id="ipSourceLabel" style="font-size:12px;opacity:0.7;"></div>
+        </div>
+        <button type="button" id="ipResetAutoBtn" class="ds-row-btn" style="white-space:nowrap;">恢复自动</button>
+      </div>
+      <input type="search" id="ipSearchInput" placeholder="搜索中文名、英文 ID 或分组" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.45);background:transparent;color:inherit;" />
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="text" id="ipCharInput" maxlength="16" placeholder="或输入单个字 / Emoji" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.45);background:transparent;color:inherit;" />
+        <button type="button" id="ipApplyCharBtn" class="ds-row-btn ds-row-btn--accent">使用字符</button>
+      </div>
+      <div id="ipColors" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      <div id="ipSymbols" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div id="ipConflictBox" hidden style="padding:12px;border-radius:12px;border:1px solid #f59e0b;background:rgba(245,158,11,0.12);font-size:12.5px;">
+        <div style="font-weight:600;margin-bottom:8px;">图标已被其他端修改（版本冲突）</div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:6px;"><span id="ipConflictServerPreview" class="sub-icon-btn" style="width:30px;height:30px;font-size:13px;pointer-events:none;"></span><span>服务器 v<span id="ipConflictServerRev"></span></span></div>
+          <div style="display:flex;align-items:center;gap:6px;"><span id="ipConflictLocalPreview" class="sub-icon-btn" style="width:30px;height:30px;font-size:13px;pointer-events:none;"></span><span>我的选择</span></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="ipAdoptServerBtn" class="ds-row-btn ds-row-btn--accent">采用服务器版本</button>
+          <button type="button" id="ipForceOverwriteBtn" class="ds-row-btn ds-row-btn--warn">覆盖为我的选择</button>
+        </div>
+      </div>
+      <div id="ipError" style="color:#dc2626;font-size:12.5px;display:none;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
+        <button type="button" id="ipCancelBtn" class="ds-row-btn">取消</button>
+        <button type="button" id="ipSaveBtn" class="ds-row-btn ds-row-btn--accent">保存图标</button>
+      </div>
+    </div>
+  </dialog>
+  <script>
+    (function () {
+      const COLORS = {
+        blue: { light: '#1867CE', dark: '#296EB4' },
+        indigo: { light: '#494BC2', dark: '#595AC4' },
+        purple: { light: '#8339BB', dark: '#8942B9' },
+        pink: { light: '#BF2676', dark: '#C13677' },
+        red: { light: '#C83335', dark: '#D33E43' },
+        orange: { light: '#B55400', dark: '#BB5905' },
+        green: { light: '#147D4A', dark: '#198557' },
+        teal: { light: '#007978', dark: '#0A8181' },
+        gray: { light: '#616873', dark: '#686E77' },
+        black: { light: '#1C1C1E', dark: '#37373C' }
+      };
+      const SYMBOLS = [
+        { id: 'play', label: '播放', group: 'media', web: 'fa-play' },
+        { id: 'television', label: '电视', group: 'media', web: 'fa-tv' },
+        { id: 'film', label: '电影', group: 'media', web: 'fa-film' },
+        { id: 'headphones', label: '耳机', group: 'media', web: 'fa-headphones' },
+        { id: 'music', label: '音乐', group: 'media', web: 'fa-music' },
+        { id: 'game', label: '游戏', group: 'media', web: 'fa-gamepad' },
+        { id: 'cloud', label: '云存储', group: 'network', web: 'fa-cloud' },
+        { id: 'globe', label: '域名', group: 'network', web: 'fa-globe' },
+        { id: 'server', label: '服务器', group: 'network', web: 'fa-server' },
+        { id: 'drive', label: '硬盘', group: 'network', web: 'fa-hdd' },
+        { id: 'wifi', label: '无线网络', group: 'network', web: 'fa-wifi' },
+        { id: 'network', label: '网络', group: 'network', web: 'fa-network-wired' },
+        { id: 'work', label: '工作', group: 'work', web: 'fa-briefcase' },
+        { id: 'code', label: '开发', group: 'work', web: 'fa-code' },
+        { id: 'sparkles', label: '人工智能', group: 'work', web: 'fa-magic' },
+        { id: 'chip', label: '芯片', group: 'work', web: 'fa-microchip' },
+        { id: 'terminal', label: '终端', group: 'work', web: 'fa-terminal' },
+        { id: 'grid', label: '工具', group: 'work', web: 'fa-th-large' },
+        { id: 'book', label: '阅读', group: 'learning', web: 'fa-book-open' },
+        { id: 'study', label: '学习', group: 'learning', web: 'fa-graduation-cap' },
+        { id: 'news', label: '新闻', group: 'learning', web: 'fa-newspaper' },
+        { id: 'pencil', label: '笔记', group: 'learning', web: 'fa-pencil' },
+        { id: 'palette', label: '设计', group: 'learning', web: 'fa-palette' },
+        { id: 'camera', label: '相机', group: 'learning', web: 'fa-camera' },
+        { id: 'chat', label: '社交', group: 'communication', web: 'fa-comment' },
+        { id: 'send', label: '通讯', group: 'communication', web: 'fa-paper-plane' },
+        { id: 'mail', label: '邮件', group: 'communication', web: 'fa-envelope' },
+        { id: 'phone', label: '电话', group: 'communication', web: 'fa-phone' },
+        { id: 'lock', label: '安全', group: 'communication', web: 'fa-lock' },
+        { id: 'key', label: '密钥', group: 'communication', web: 'fa-key' },
+        { id: 'card', label: '支付', group: 'life', web: 'fa-credit-card' },
+        { id: 'cart', label: '购物', group: 'life', web: 'fa-shopping-cart' },
+        { id: 'home', label: '家庭', group: 'life', web: 'fa-home' },
+        { id: 'car', label: '汽车', group: 'life', web: 'fa-car' },
+        { id: 'flight', label: '出行', group: 'life', web: 'fa-plane' },
+        { id: 'heart', label: '健康', group: 'life', web: 'fa-heart' }
+      ];
+      const SYMBOL_MAP = Object.fromEntries(SYMBOLS.map(s => [s.id, s]));
+      const RULES = [
+        { id: 'music', color: 'green', tokens: ['spotify', 'music', '音乐', '网易云'] },
+        { id: 'play', color: 'red', tokens: ['netflix', 'youtube', 'emby', 'plex', 'disney+', 'bilibili', '影音', '视频', '流媒体', '娱乐', 'video'] },
+        { id: 'code', color: 'black', tokens: ['github', 'gitlab', '开发'] },
+        { id: 'sparkles', color: 'indigo', tokens: ['chatgpt', 'claude', 'gemini', '人工智能', 'ai'] },
+        { id: 'send', color: 'blue', tokens: ['telegram', '电报'] },
+        { id: 'globe', color: 'teal', tokens: ['vpn', '域名', '网络', 'domain', 'cloudflare'] },
+        { id: 'server', color: 'blue', tokens: ['vps', 'server', '服务器'] },
+        { id: 'cloud', color: 'blue', tokens: ['云', 'cloud', '存储', 'drive', 'dropbox'] },
+        { id: 'book', color: 'orange', tokens: ['阅读', '学习', '教育', 'book', 'kindle'] },
+        { id: 'grid', color: 'indigo', tokens: ['工具', '软件'] },
+        { id: 'chat', color: 'green', tokens: ['社交', '通讯'] },
+        { id: 'phone', color: 'teal', tokens: ['保号', '手机', 'sim卡'] }
+      ];
+      const GROUP_LABELS = { media: '影音娱乐', network: '网络云服务', work: '工作开发', learning: '阅读学习', communication: '通讯安全', life: '生活出行' };
+      const DEFAULT_ICON = { v: 1, mode: 'auto', value: null, color: null };
+      const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('und', { granularity: 'grapheme' }) : null;
+      const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('substracker-icons') : null;
+      if (bc) bc.onmessage = () => { if (typeof loadSubscriptions === 'function') loadSubscriptions(false); };
+      window.addEventListener('focus', () => { if (typeof loadSubscriptions === 'function' && document.getElementById('iconPickerDialog')?.open !== true) loadSubscriptions(false); });
+
+      function isDark() {
+        return document.documentElement.getAttribute('data-theme') === 'dark';
+      }
+      function colorHex(id) {
+        const entry = COLORS[id] || COLORS.gray;
+        return isDark() ? entry.dark : entry.light;
+      }
+      function matchAuto(sub) {
+        const fields = [sub?.name, sub?.customType, sub?.category];
+        for (const f of fields) {
+          const q = String(f ?? '').normalize('NFKC').toLowerCase().trim();
+          if (!q) continue;
+          for (const rule of RULES) {
+            if (rule.tokens.some(t => t === 'ai' ? q.split(/[^a-z0-9]+/u).includes('ai') : q.includes(t))) {
+              return { id: rule.id, color: rule.color };
+            }
+          }
+        }
+        return { id: 'card', color: 'gray' };
+      }
+      function resolveIcon(choice, sub) {
+        const auto = matchAuto(sub);
+        const safe = (choice && choice.v === 1 && ['auto', 'symbol', 'character'].includes(choice.mode)) ? choice : DEFAULT_ICON;
+        return {
+          mode: safe.mode === 'auto' ? 'symbol' : safe.mode,
+          value: safe.value ?? auto.id,
+          color: (safe.color && COLORS[safe.color]) ? safe.color : auto.color
+        };
+      }
+      function validateChar(raw) {
+        const s = String(raw ?? '').normalize('NFC');
+        if (!s || [...s].length > 16) return null;
+        if (new TextEncoder().encode(s).length > 64) return null;
+        if (segmenter && [...segmenter.segment(s)].length !== 1) return null;
+        if (!/[\p{L}\p{N}\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(s)) return null;
+        if (/[\p{White_Space}\p{Cc}\p{Cs}\p{Bidi_Control}<>]/u.test(s)) return null;
+        if (/^[\u200d\ufe0f]|\u200d$/u.test(s)) return null;
+        if (/\p{Cf}/u.test(s.replaceAll('\u200d', ''))) return null;
+        return s;
+      }
+      // XSS-safe rendering: ALWAYS write character icons via textContent, NEVER innerHTML.
+      function renderBadge(el, resolved) {
+        if (!el) return;
+        el.textContent = '';
+        el.style.backgroundColor = colorHex(resolved.color);
+        if (resolved.mode === 'character') {
+          el.textContent = resolved.value;
+        } else {
+          const i = document.createElement('i');
+          const sym = SYMBOL_MAP[resolved.value] || SYMBOL_MAP.card;
+          i.className = 'fas ' + sym.web;
+          i.setAttribute('aria-hidden', 'true');
+          el.appendChild(i);
+        }
+      }
+
+      const subLookup = new Map();
+      let activeSub = null;
+      let activeDraft = null;
+      let activeRev = 0;
+      let triggerEl = null;
+      let conflictCurrent = null;
+
+      function hydrateTable(tbody, list) {
+        subLookup.clear();
+        for (const s of (list || [])) {
+          if (s && s.id) subLookup.set(s.id, s);
+        }
+        tbody.querySelectorAll('button.sub-icon-btn[data-id]').forEach(btn => {
+          const sub = subLookup.get(btn.dataset.id);
+          if (!sub) return;
+          const resolved = sub.iconState?.resolved || resolveIcon(sub.iconState?.icon, sub);
+          renderBadge(btn, resolved);
+        });
+      }
+
+      function updateDialogPreview() {
+        const resolved = resolveIcon(activeDraft, activeSub);
+        renderBadge(document.getElementById('ipPreview'), resolved);
+        const srcEl = document.getElementById('ipSourceLabel');
+        if (srcEl) {
+          const modeLabel = activeDraft.mode === 'auto' ? '自动推断' : (activeDraft.mode === 'symbol' ? '指定图标' : '自定义字符');
+          srcEl.textContent = modeLabel + ' · ' + resolved.color + ' · v' + activeRev;
+        }
+        document.querySelectorAll('#ipColors .ip-color-dot').forEach(btn => {
+          btn.classList.toggle('selected', btn.dataset.color === activeDraft.color);
+        });
+        document.querySelectorAll('#ipSymbols .ip-sym-btn').forEach(btn => {
+          btn.classList.toggle('selected', activeDraft.mode === 'symbol' && btn.dataset.symbol === activeDraft.value);
+        });
+      }
+
+      function renderColorAndSymbolGrids(query) {
+        const colorWrap = document.getElementById('ipColors');
+        if (colorWrap && colorWrap.children.length === 0) {
+          for (const cid of Object.keys(COLORS)) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ip-color-dot';
+            btn.dataset.color = cid;
+            btn.title = cid;
+            btn.setAttribute('aria-label', '颜色 ' + cid);
+            btn.style.backgroundColor = colorHex(cid);
+            btn.addEventListener('click', () => {
+              activeDraft = { ...activeDraft, color: cid };
+              updateDialogPreview();
+            });
+            colorWrap.appendChild(btn);
+          }
+        }
+        const symWrap = document.getElementById('ipSymbols');
+        if (!symWrap) return;
+        symWrap.textContent = '';
+        const q = String(query || '').trim().toLowerCase();
+        for (const [gid, glabel] of Object.entries(GROUP_LABELS)) {
+          const items = SYMBOLS.filter(s => s.group === gid && (!q || s.id.includes(q) || s.label.includes(q) || glabel.includes(q)));
+          if (!items.length) continue;
+          const groupTitle = document.createElement('div');
+          groupTitle.style.cssText = 'font-size:12px;opacity:0.7;margin-bottom:4px;';
+          groupTitle.textContent = glabel;
+          const grid = document.createElement('div');
+          grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+          for (const sym of items) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ip-sym-btn';
+            btn.dataset.symbol = sym.id;
+            btn.title = sym.label + ' (' + sym.id + ')';
+            btn.setAttribute('aria-label', sym.label);
+            const icon = document.createElement('i');
+            icon.className = 'fas ' + sym.web;
+            btn.appendChild(icon);
+            btn.addEventListener('click', () => {
+              activeDraft = { v: 1, mode: 'symbol', value: sym.id, color: activeDraft.color };
+              updateDialogPreview();
+            });
+            grid.appendChild(btn);
+          }
+          const section = document.createElement('div');
+          section.appendChild(groupTitle);
+          section.appendChild(grid);
+          symWrap.appendChild(section);
+        }
+        updateDialogPreview();
+      }
+
+      async function saveIcon({ subscriptionId, expectedRevision, icon }) {
+        const mutationId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('m-' + Date.now() + '-' + Math.random());
+        const res = await apiFetch('/api/subscriptions/' + encodeURIComponent(subscriptionId) + '/icon', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expectedRevision, mutationId, icon })
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok && data.success, status: res.status, data };
+      }
+
+      function closeDialog() {
+        const dlg = document.getElementById('iconPickerDialog');
+        if (dlg && dlg.open) dlg.close();
+        conflictCurrent = null;
+        if (triggerEl && typeof triggerEl.focus === 'function') triggerEl.focus();
+      }
+
+      function openPicker(subId, btn) {
+        const sub = subLookup.get(subId);
+        if (!sub) return;
+        activeSub = sub;
+        triggerEl = btn || null;
+        activeRev = Number.isInteger(sub.iconState?.revision) ? sub.iconState.revision : 0;
+        activeDraft = sub.iconState?.icon ? { ...sub.iconState.icon } : { ...DEFAULT_ICON };
+        conflictCurrent = null;
+        document.getElementById('ipSubName').textContent = sub.name || '';
+        document.getElementById('ipCharInput').value = activeDraft.mode === 'character' ? (activeDraft.value || '') : '';
+        document.getElementById('ipSearchInput').value = '';
+        document.getElementById('ipConflictBox').hidden = true;
+        document.getElementById('ipError').style.display = 'none';
+        renderColorAndSymbolGrids('');
+        const dlg = document.getElementById('iconPickerDialog');
+        if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+      }
+
+      async function submitPicker(expectedRevision) {
+        if (!activeSub) return;
+        const errEl = document.getElementById('ipError');
+        errEl.style.display = 'none';
+        const res = await saveIcon({ subscriptionId: activeSub.id, expectedRevision, icon: activeDraft });
+        if (res.ok) {
+          if (bc) bc.postMessage({ type: 'icon-updated', id: activeSub.id });
+          closeDialog();
+          if (typeof loadSubscriptions === 'function') loadSubscriptions(false);
+          if (typeof showToast === 'function') showToast('图标已更新', 'success');
+          return;
+        }
+        if (res.status === 409 && res.data?.code === 'revision_conflict' && res.data?.current) {
+          conflictCurrent = res.data.current;
+          document.getElementById('ipConflictServerRev').textContent = String(conflictCurrent.revision);
+          renderBadge(document.getElementById('ipConflictServerPreview'), resolveIcon(conflictCurrent.icon, activeSub));
+          renderBadge(document.getElementById('ipConflictLocalPreview'), resolveIcon(activeDraft, activeSub));
+          document.getElementById('ipConflictBox').hidden = false;
+          return;
+        }
+        errEl.textContent = res.data?.message || ('保存失败 (HTTP ' + res.status + ')');
+        errEl.style.display = 'block';
+      }
+
+      document.getElementById('ipCloseBtn')?.addEventListener('click', closeDialog);
+      document.getElementById('ipCancelBtn')?.addEventListener('click', closeDialog);
+      document.getElementById('iconPickerDialog')?.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
+      document.getElementById('ipSearchInput')?.addEventListener('input', (e) => renderColorAndSymbolGrids(e.target.value));
+      document.getElementById('ipResetAutoBtn')?.addEventListener('click', () => { activeDraft = { ...DEFAULT_ICON }; updateDialogPreview(); });
+      document.getElementById('ipApplyCharBtn')?.addEventListener('click', () => {
+        const errEl = document.getElementById('ipError');
+        const valid = validateChar(document.getElementById('ipCharInput').value);
+        if (!valid) {
+          errEl.textContent = '请输入单个可见字符或 Emoji（不含空白、控制符或尖括号）';
+          errEl.style.display = 'block';
+          return;
+        }
+        errEl.style.display = 'none';
+        activeDraft = { v: 1, mode: 'character', value: valid, color: activeDraft.color };
+        updateDialogPreview();
+      });
+      document.getElementById('ipSaveBtn')?.addEventListener('click', () => submitPicker(activeRev));
+      document.getElementById('ipAdoptServerBtn')?.addEventListener('click', () => {
+        if (bc) bc.postMessage({ type: 'icon-updated', id: activeSub?.id });
+        closeDialog();
+        if (typeof loadSubscriptions === 'function') loadSubscriptions(false);
+      });
+      document.getElementById('ipForceOverwriteBtn')?.addEventListener('click', () => {
+        if (conflictCurrent) submitPicker(conflictCurrent.revision);
+      });
+
+      window.SubscriptionIconsUI = { COLORS, SYMBOLS, resolveIcon, validateChar, renderBadge, hydrateTable, openPicker, saveIcon };
+    })();
+  </script>
   <script>
     // 显示版本号（优先读取服务端首屏注入）
     (function () {
