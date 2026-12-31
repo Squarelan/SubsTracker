@@ -1,0 +1,193 @@
+{
+  "create": [
+    {
+      "name": "月租示例",
+      "subscriptionMode": "cycle",
+      "startDate": "2027-01-01",
+      "expiryDate": "2027-01-15",
+      "periodValue": 1,
+      "periodUnit": "month",
+      "autoRenew": true,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 10,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": null,
+      "retentionDays": null,
+      "reminderRules": [],
+      "mutationId": "f0000000-0000-4000-8000-000000000000"
+    },
+    {
+      "name": "月租示例",
+      "subscriptionMode": "reset",
+      "startDate": "2027-01-01",
+      "expiryDate": "2027-01-15",
+      "periodValue": 1,
+      "periodUnit": "month",
+      "autoRenew": true,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 10,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": null,
+      "retentionDays": null,
+      "reminderRules": [],
+      "mutationId": "f0000000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "流量券",
+      "subscriptionMode": "once",
+      "startDate": "2027-01-01",
+      "expiryDate": "2027-01-15",
+      "periodValue": null,
+      "periodUnit": null,
+      "autoRenew": false,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 12,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": "delete",
+      "retentionDays": 7,
+      "reminderRules": [],
+      "deleteConfirmed": true,
+      "mutationId": "f0000000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "流量券",
+      "subscriptionMode": "once",
+      "startDate": "2027-01-01",
+      "expiryDate": "2027-01-15",
+      "periodValue": null,
+      "periodUnit": null,
+      "autoRenew": false,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 12,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": "archive",
+      "retentionDays": null,
+      "reminderRules": [],
+      "mutationId": "f0000000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "流量券",
+      "subscriptionMode": "once",
+      "startDate": "2027-01-01",
+      "expiryDate": "2027-01-15",
+      "periodValue": null,
+      "periodUnit": null,
+      "autoRenew": false,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 12,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": "keep",
+      "retentionDays": null,
+      "reminderRules": [],
+      "mutationId": "f0000000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "永久授权",
+      "subscriptionMode": "lifetime",
+      "startDate": "2027-01-01",
+      "expiryDate": null,
+      "periodValue": null,
+      "periodUnit": null,
+      "autoRenew": false,
+      "useLunar": false,
+      "endOfMonth": false,
+      "amount": 299,
+      "currency": "CNY",
+      "isActive": true,
+      "expiryAction": null,
+      "retentionDays": null,
+      "reminderRules": [],
+      "mutationId": "f0000000-0000-4000-8000-000000000005"
+    }
+  ],
+  "restore": {
+    "expectedRevision": 3,
+    "mutationId": "10000000-0000-4000-8000-000000000009"
+  },
+  "invalid": [
+    [
+      "lifetime",
+      {
+        "expiryDate": "2099-01-01"
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "autoRenew": true
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "expiryDate": null
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "expiryDate": "2027-02-30"
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "retentionDays": 0
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "deleteConfirmed": false
+      },
+      422
+    ],
+    [
+      "lifetime",
+      {
+        "reminderRules": [
+          {
+            "type": "on_expiry"
+          }
+        ]
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "periodValue": 1
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "expiryAction": "purge"
+      },
+      422
+    ],
+    [
+      "once",
+      {
+        "subscriptionMode": "future-mode"
+      },
+      422
+    ]
+  ]
+}
