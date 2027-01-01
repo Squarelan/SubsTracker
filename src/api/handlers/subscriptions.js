@@ -155,7 +155,9 @@ async function handleSubscriptions(request, env, path) {
           { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
       }
-      const result = await toggleSubscriptionStatus(id, parsed.data.isActive, env);
+      const result = await toggleSubscriptionStatus(id, parsed.data.isActive, env, {
+        deleteConfirmed: parsed.data.deleteConfirmed === true
+      });
       return new Response(JSON.stringify(result), {
         status: result.success ? 200 : (result.status || 400),
         headers: { 'Content-Type': 'application/json' }

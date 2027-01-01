@@ -27,7 +27,7 @@ import { resolveReminderSetting } from '../services/notify/reminder.js';
 import * as subRepo from './subscriptions.repo.js';
 import { addCategory } from './categories.js';
 import { CURRENCY_SYMBOLS } from '../core/currency-format.js';
-import { normalizeMode, calendarDayToUtcIso } from '../core/subscription-modes.js';
+import { normalizeMode, calendarDayToUtcIso, getLocalDayInTimezone } from '../core/subscription-modes.js';
 import { isModesV1Enabled, upsertLifecycleRecord, getLifecycleRecord, hardDeleteLifecycleRecord } from './lifecycle.repo.js';
 
 const VALID_CURRENCIES = new Set(Object.keys(CURRENCY_SYMBOLS));
@@ -1085,19 +1085,89 @@ async function updatePaymentRecord(subscriptionId, paymentId, paymentData, env) 
  * @param {string} id
  * @param {boolean} isActive
  * @param {any} env
+ * @param {{ deleteConfirmed?: boolean, actor?: string }} [options]
  */
-async function toggleSubscriptionStatus(id, isActive, env) {
+async function toggleSubscriptionStatus(id, isActive, env, options = {}) {
   try {
-    const existing = await subRepo.getById(env, id);
-    if (!existing) return { success: false, message: '订阅不存在' };
+    let existing = null;
+    let inLifecycle = false;
+    if (env?.SUBSCRIPTION_LIFECYCLE) {
+      const lc = await getLifecycleRecord(env, id);
+      if (!lc.ok && lc.bound) {
+        return {
+          success: false,
+          status: 503,
+          code: 'AUTOMATION_UNAVAILABLE',
+          message: lc.message || '生命周期存储暂不可用'
+        };
+      }
+      if (lc.ok && lc.record) {
+        if (lc.record.lifecycleState && lc.record.lifecycleState !== 'normal') {
+          return {
+            success: false,
+            status: 409,
+            code: 'STATE_CONFLICT',
+            currentRevision: lc.record.revision,
+            message: '该订阅已归档或已移入回收站，请先恢复后再修改状态'
+          };
+        }
+        existing = lc.record.document;
+        inLifecycle = true;
+      }
+    }
+    if (!existing) {
+      existing = await subRepo.getById(env, id);
+    }
+    if (!existing) return { success: false, status: 404, code: 'NOT_FOUND', message: '订阅不存在' };
+
+    const config = await getConfig(env);
+    const timezone = config.TIMEZONE || 'Asia/Shanghai';
+    const now = getNowInTimezone(timezone);
+    const prevActive = existing.isActive !== false;
+    const nextActive = !!isActive;
+
+    if (!prevActive && nextActive && existing.subscriptionMode === 'once' && existing.expiryAction === 'delete') {
+      const todayDay = getLocalDayInTimezone(now.utc, timezone);
+      const expiryDay = existing.expiryDay || getLocalDayInTimezone(existing.expiryDate, timezone);
+      const isExpiredNow = !!(todayDay && expiryDay && expiryDay < todayDay);
+      if (isExpiredNow && options?.deleteConfirmed !== true) {
+        return {
+          success: false,
+          status: 422,
+          code: 'DELETE_CONFIRM_REQUIRED',
+          field: 'deleteConfirmed',
+          message: '该一次性订阅已过期，确认后启用可能立即移入回收站'
+        };
+      }
+    }
 
     const updated = {
       ...existing,
-      isActive: !!isActive,
-      updatedAt: new Date().toISOString()
+      isActive: nextActive,
+      updatedAt: now.utc.toISOString()
     };
-    await subRepo.save(env, updated);
 
+    if (env?.SUBSCRIPTION_LIFECYCLE && (inLifecycle || existing.subscriptionMode === 'once' || existing.subscriptionMode === 'lifetime')) {
+      const up = await upsertLifecycleRecord(env, {
+        id,
+        actor: options?.actor || 'admin',
+        expectedRevision: existing.revision !== undefined ? existing.revision : undefined,
+        document: updated,
+        now: now.utc.toISOString()
+      });
+      if (!up.ok) {
+        return {
+          success: false,
+          status: up.status || 503,
+          code: up.code || 'AUTOMATION_UNAVAILABLE',
+          currentRevision: up.currentRevision,
+          message: up.message || '写入生命周期存储失败'
+        };
+      }
+      return { success: true, subscription: up.record?.document || updated };
+    }
+
+    await subRepo.save(env, updated);
     return { success: true, subscription: updated };
   } catch (error) {
     console.error('[subscriptions] 切换状态失败:', error);

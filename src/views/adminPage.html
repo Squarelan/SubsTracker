@@ -2963,29 +2963,51 @@ const lunarBiz = {
       const action = button && button.dataset.action;
       if (!id) return;
       const isActivate = action === 'activate';
+      let deleteConfirmed;
 
       if (!isActivate && !confirm('确定要停用此订阅吗？停用后将不再收到到期提醒。')) return;
+      if (isActivate && Array.isArray(subscriptionsCache)) {
+        const targetSub = subscriptionsCache.find(function (s) { return s.id === id; });
+        if (targetSub && targetSub.isActive === false && targetSub.subscriptionMode === 'once' && targetSub.expiryAction === 'delete') {
+          const todayDay = getTodayDateStringInTimezone(globalTimezone);
+          const expiryDay = targetSub.expiryDay || (targetSub.expiryDate ? formatDateInputInTimezone(targetSub.expiryDate, globalTimezone) : '');
+          if (expiryDay && todayDay && expiryDay < todayDay) {
+            if (!window.confirm('该一次性订阅已过期，启用后可能立即移入回收站（7 天内可恢复），是否继续？')) {
+              return;
+            }
+            deleteConfirmed = true;
+          }
+        }
+      }
 
       const originalContent = button.innerHTML;
       button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>' + (isActivate ? '启用中...' : '停用中...');
       button.disabled = true;
 
       try {
+        const body = { isActive: isActivate };
+        if (deleteConfirmed === true) body.deleteConfirmed = true;
         const response = await apiFetch('/api/subscriptions/' + id + '/toggle-status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isActive: isActivate })
+          body: JSON.stringify(body)
         });
 
         if (response.ok) {
+          const payload = await response.json().catch(() => ({}));
           // 本地更新缓存并重绘，避免整表重新请求导致跳动
           if (Array.isArray(subscriptionsCache)) {
             const idx = subscriptionsCache.findIndex(function (s) { return s.id === id; });
             if (idx >= 0) {
-              subscriptionsCache[idx] = Object.assign({}, subscriptionsCache[idx], {
-                isActive: isActivate,
-                updatedAt: new Date().toISOString()
-              });
+              subscriptionsCache[idx] = Object.assign(
+                {},
+                subscriptionsCache[idx],
+                payload && payload.subscription ? payload.subscription : {},
+                {
+                  isActive: isActivate,
+                  updatedAt: (payload && payload.subscription && payload.subscription.updatedAt) || new Date().toISOString()
+                }
+              );
             }
           }
           showToast((isActivate ? '启用' : '停用') + '成功', 'success');
@@ -3276,7 +3298,7 @@ const lunarBiz = {
         document.getElementById('subscriptionMode').value = clonedMode;
         syncSubscriptionModeUi(clonedMode, {
           isNew: true,
-          expiryAction: subscription.expiryAction || (clonedMode === 'once' ? 'delete' : 'keep')
+          expiryAction: subscription.expiryAction || 'keep'
         });
         document.getElementById('customType').value = subscription.customType || '';
         document.getElementById('category').value = subscription.category || '';
@@ -4113,11 +4135,27 @@ const lunarBiz = {
       }
       let deleteConfirmed;
       if (isOnce && selectedExpiryAction === 'delete') {
-        const needsConfirm = !existingSub || existingSub.subscriptionMode !== 'once' || existingSub.expiryAction !== 'delete';
+        const todayDay = getTodayDateStringInTimezone(globalTimezone);
+        const nextExpiryDay = document.getElementById('expiryDate').value || '';
+        const prevExpiryDay = existingSub && existingSub.subscriptionMode === 'once'
+          ? (existingSub.expiryDay || (existingSub.expiryDate ? formatDateInputInTimezone(existingSub.expiryDate, globalTimezone) : ''))
+          : '';
+        const prevActive = existingSub ? existingSub.isActive !== false : true;
+        const nextActive = document.getElementById('isActive').checked;
+        const isExpiredNow = Boolean(todayDay && nextExpiryDay && nextExpiryDay < todayDay);
+        const isAdvancedExpiry = Boolean(prevExpiryDay && nextExpiryDay && nextExpiryDay < prevExpiryDay);
+        const isReactivatedExpired = Boolean(!prevActive && nextActive && isExpiredNow);
+        const needsConfirm =
+          !existingSub ||
+          existingSub.subscriptionMode !== 'once' ||
+          existingSub.expiryAction !== 'delete' ||
+          isAdvancedExpiry ||
+          isReactivatedExpired;
         if (needsConfirm) {
-          const ok = window.confirm(
-            '到期后移入回收站？\n将按实例时区在「' + (document.getElementById('name').value.trim() || '此订阅') + '」到期次日移入回收站，入站后 7 天内可恢复。历史实付保留。'
-          );
+          const msg = isExpiredNow
+            ? '该一次性订阅已过期，确认后保存可能立即移入回收站（7 天内可恢复），是否继续？'
+            : '到期后移入回收站？\n将按实例时区在「' + (document.getElementById('name').value.trim() || '此订阅') + '」到期次日移入回收站，入站后 7 天内可恢复。历史实付保留。';
+          const ok = window.confirm(msg);
           if (!ok) return;
           deleteConfirmed = true;
         }

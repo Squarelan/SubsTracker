@@ -290,10 +290,11 @@ describe('GET /api/subscriptions/:id/next-reminder', () => {
   it('返回最近的下次触发时间', async () => {
     const cookie = await loginCookie();
     // Create a subscription with future expiry
+    const futureExpiry = new Date(Date.now() + 30 * 86400_000).toISOString();
     const createRes = await app.request('/api/subscriptions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ name: 'Test', expiryDate: '2027-01-01T00:00:00Z', periodValue: 1, periodUnit: 'month' })
+      body: JSON.stringify({ name: 'Test', expiryDate: futureExpiry, periodValue: 1, periodUnit: 'month' })
     }, env);
     const subId = (await createRes.json()).subscription.id;
 

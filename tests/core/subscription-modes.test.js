@@ -214,6 +214,59 @@ describe('subscription-modes core contract (M01–M07)', () => {
     expect(lt.recurring).toBe(false);
   });
 
+  it('requires deleteConfirmed when advancing expiryDate earlier or reactivating expired once(delete)', () => {
+    const existingActiveOnce = {
+      id: 'once-adv-1',
+      name: '限时券',
+      subscriptionMode: 'once',
+      startDate: '2027-01-01T00:00:00Z',
+      expiryDate: '2027-01-25T00:00:00Z',
+      expiryDay: '2027-01-25',
+      expiryAction: 'delete',
+      retentionDays: 7,
+      isActive: true,
+      autoRenew: false,
+      reminderRules: []
+    };
+
+    const advBlocked = normalizeMode({ expiryDate: '2027-01-18' }, existingActiveOnce, { now: NOW, timezone: TZ });
+    expect(advBlocked.ok).toBe(false);
+    if (!advBlocked.ok) {
+      expect(advBlocked.status).toBe(422);
+      expect(advBlocked.code).toBe('DELETE_CONFIRM_REQUIRED');
+    }
+
+    const advAllowed = normalizeMode(
+      { expiryDate: '2027-01-18', deleteConfirmed: true },
+      existingActiveOnce,
+      { now: NOW, timezone: TZ }
+    );
+    expect(advAllowed.ok).toBe(true);
+
+    const existingDisabledExpired = {
+      ...existingActiveOnce,
+      id: 'once-exp-1',
+      expiryDate: '2027-01-05T00:00:00Z',
+      expiryDay: '2027-01-05',
+      isActive: false
+    };
+
+    const reactBlocked = normalizeMode({ isActive: true }, existingDisabledExpired, { now: NOW, timezone: TZ });
+    expect(reactBlocked.ok).toBe(false);
+    if (!reactBlocked.ok) {
+      expect(reactBlocked.status).toBe(422);
+      expect(reactBlocked.code).toBe('DELETE_CONFIRM_REQUIRED');
+      expect(reactBlocked.message).toContain('已过期');
+    }
+
+    const reactAllowed = normalizeMode(
+      { isActive: true, deleteConfirmed: true },
+      existingDisabledExpired,
+      { now: NOW, timezone: TZ }
+    );
+    expect(reactAllowed.ok).toBe(true);
+  });
+
   it('validates leap days and timezone conversion strictly', () => {
     expect(isValidCalendarDay('2028-02-29')).toBe(true);
     expect(isValidCalendarDay('2027-02-29')).toBe(false);

@@ -435,5 +435,79 @@ describe('subscription modes API, lifecycle, ledger, backup & rollback (M01–M4
     expect(dashHtml).toContain("'X-SubsTracker-Modes': '1'");
     expect(dashHtml).toContain('原订阅已清理');
     expect(dashHtml).toContain('一次性 · 查看');
+
+    // Verify adminPage.html covers early-expiry, expired-reactivation, toggle-status confirmation, and clone default 'keep'
+    expect(adminHtml).toContain('isAdvancedExpiry');
+    expect(adminHtml).toContain('isReactivatedExpired');
+    expect(adminHtml).toContain('该一次性订阅已过期，启用后可能立即移入回收站');
+    expect(adminHtml).toContain('if (deleteConfirmed === true) body.deleteConfirmed = true;');
+    expect(adminHtml).toContain("expiryAction: subscription.expiryAction || 'keep'");
+  });
+
+  it('requires deleteConfirmed when toggling expired disabled once(delete) back active and syncs Lifecycle DO', async () => {
+    const cookie = await login();
+    const pastStart = new Date(Date.now() - 10 * 86400_000).toISOString().slice(0, 10);
+    const pastExpiry = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
+
+    const createRes = await api('/api/subscriptions', {
+      method: 'POST',
+      cookie,
+      headers: V1,
+      body: {
+        name: '已停用过期券',
+        subscriptionMode: 'once',
+        startDate: pastStart,
+        expiryDate: pastExpiry,
+        expiryAction: 'delete',
+        retentionDays: 7,
+        deleteConfirmed: true,
+        isActive: false,
+        reminderRules: [],
+        mutationId: 'toggle-once-' + crypto.randomUUID()
+      }
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()).subscription;
+    expect(created.isActive).toBe(false);
+
+    // Toggle back to active without deleteConfirmed -> 422 DELETE_CONFIRM_REQUIRED
+    const blocked = await api(`/api/subscriptions/${created.id}/toggle-status`, {
+      method: 'POST',
+      cookie,
+      headers: V1,
+      body: { isActive: true }
+    });
+    expect(blocked.status).toBe(422);
+    const blockedBody = await blocked.json();
+    expect(blockedBody.code).toBe('DELETE_CONFIRM_REQUIRED');
+    expect(blockedBody.message).toContain('已过期');
+
+    // Toggle back to active WITH deleteConfirmed: true -> 200 and Lifecycle DO updated
+    const allowed = await api(`/api/subscriptions/${created.id}/toggle-status`, {
+      method: 'POST',
+      cookie,
+      headers: V1,
+      body: { isActive: true, deleteConfirmed: true }
+    });
+    expect(allowed.status).toBe(200);
+    const allowedBody = await allowed.json();
+    expect(allowedBody.subscription.isActive).toBe(true);
+
+    // Expiration processor must now pick up the re-activated record from Lifecycle DO and trash it
+    const proc = await processLifecycleExpirations(env, {
+      timezone: 'Asia/Shanghai',
+      now: new Date(Date.now() - 60_000).toISOString()
+    });
+    expect(proc.trashed).toBe(1);
+
+    // Toggling a trashed record must fail with 409 STATE_CONFLICT
+    const conflict = await api(`/api/subscriptions/${created.id}/toggle-status`, {
+      method: 'POST',
+      cookie,
+      headers: V1,
+      body: { isActive: false }
+    });
+    expect(conflict.status).toBe(409);
+    expect((await conflict.json()).code).toBe('STATE_CONFLICT');
   });
 });
